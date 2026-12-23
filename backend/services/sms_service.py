@@ -18,6 +18,35 @@ def _mask_otp_text(text: str) -> str:
     return re.sub(r"(OTP:\s*)\d{6}", r"\1******", text or "")
 
 
+# Open-Closed Principle: extend SMS payload formats without modifying send_sms()
+_PAYLOAD_BUILDERS = {
+    "simple": lambda phone, msg: {"to": phone, "message": msg},
+    "legacy": lambda phone, msg: {"phoneNumbers": [phone], "message": msg},
+    "standard": lambda phone, msg: {"phoneNumbers": [phone], "textMessage": {"text": msg}},
+}
+
+
+def _build_gateway_auth() -> tuple[dict[str, str], tuple[str, str] | None]:
+    headers: dict[str, str] = {"Content-Type": "application/json"}
+    auth: tuple[str, str] | None = None
+    mode = settings.SMS_GATEWAY_AUTH_MODE
+    if mode == "bearer" and settings.SMS_GATEWAY_API_KEY:
+        headers["Authorization"] = f"Bearer {settings.SMS_GATEWAY_API_KEY}"
+    elif mode == "header" and settings.SMS_GATEWAY_API_KEY:
+        headers[settings.SMS_GATEWAY_API_KEY_HEADER or "X-API-Key"] = settings.SMS_GATEWAY_API_KEY
+    elif mode == "basic" and settings.SMS_GATEWAY_USERNAME:
+        auth = (settings.SMS_GATEWAY_USERNAME, settings.SMS_GATEWAY_PASSWORD)
+    return headers, auth
+
+
+def _build_sms_payload(e164_phone: str, message: str) -> dict[str, Any]:
+    builder = _PAYLOAD_BUILDERS.get(settings.SMS_GATEWAY_PAYLOAD_FORMAT, _PAYLOAD_BUILDERS["standard"])
+    payload: dict[str, Any] = builder(e164_phone, message)
+    if settings.SMS_SIM_NUMBER is not None:
+        payload["simNumber"] = settings.SMS_SIM_NUMBER
+    return payload
+
+
 def send_sms(
     *,
     recipient_phone: str,
@@ -29,9 +58,8 @@ def send_sms(
     masked_log_message: str | None = None,
 ) -> dict[str, Any]:
     """
-    Sends an SMS via the Local Android SMS Gateway HTTP API and logs every attempt
-    in `sms_logs`. Falls back gracefully to simulated logging when SMS_GATEWAY_URL
-    is not configured (local demo mode).
+    Sends an SMS via the Android SMS Gateway HTTP API (Cloud or Local) and logs every
+    attempt in `sms_logs`. Falls back gracefully to simulated logging when unconfigured.
     """
     e164_phone = format_sms_phone(recipient_phone)
     status = "simulated"
@@ -39,31 +67,8 @@ def send_sms(
     gateway_response = ""
 
     if settings.SMS_GATEWAY_URL:
-        headers: dict[str, str] = {"Content-Type": "application/json"}
-        auth: tuple[str, str] | None = None
-
-        mode = settings.SMS_GATEWAY_AUTH_MODE
-        if mode == "bearer" and settings.SMS_GATEWAY_API_KEY:
-            headers["Authorization"] = f"Bearer {settings.SMS_GATEWAY_API_KEY}"
-        elif mode == "header" and settings.SMS_GATEWAY_API_KEY:
-            headers[settings.SMS_GATEWAY_API_KEY_HEADER or "X-API-Key"] = settings.SMS_GATEWAY_API_KEY
-        elif mode == "basic" and settings.SMS_GATEWAY_USERNAME:
-            auth = (settings.SMS_GATEWAY_USERNAME, settings.SMS_GATEWAY_PASSWORD)
-
-        fmt = settings.SMS_GATEWAY_PAYLOAD_FORMAT
-        if fmt == "simple":
-            payload: dict[str, Any] = {"to": e164_phone, "message": message}
-        elif fmt == "legacy":
-            payload = {"phoneNumbers": [e164_phone], "message": message}
-        else:
-            # Official Android SMS Gateway v1 Cloud & Local Server schema (capcom6 / api.sms-gate.app)
-            payload = {
-                "phoneNumbers": [e164_phone],
-                "textMessage": {"text": message},
-            }
-
-        if settings.SMS_SIM_NUMBER is not None:
-            payload["simNumber"] = settings.SMS_SIM_NUMBER
+        headers, auth = _build_gateway_auth()
+        payload = _build_sms_payload(e164_phone, message)
 
         try:
             with httpx.Client(timeout=float(settings.SMS_GATEWAY_TIMEOUT_SECONDS)) as client:

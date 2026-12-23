@@ -9,6 +9,8 @@
     formatRequestType,
     formatName,
     createOtpInputGroup,
+    evaluatePasswordChecklist,
+    createCooldownTimer,
     showToast,
   } = window.CampusCare;
 
@@ -51,8 +53,6 @@
   let wizardMode = "activate"; // "activate" | "forgot"
   let activationPhone = "";
   let activationToken = "";
-  let cooldownTimer = null;
-  let cooldownRemaining = 0;
   let expiryTimer = null;
   let expiryRemaining = 0;
 
@@ -104,28 +104,8 @@
     step3Form.classList.toggle("d-none", stepNum !== 3);
   }
 
-  function startResendCooldown(seconds) {
-    if (cooldownTimer) clearInterval(cooldownTimer);
-    cooldownRemaining = seconds;
-    if (seconds <= 0) {
-      resendOtpBtn.disabled = false;
-      resendOtpBtn.textContent = "Resend OTP";
-      return;
-    }
-    resendOtpBtn.disabled = true;
-    resendOtpBtn.textContent = `Resend OTP (${cooldownRemaining}s)`;
-    cooldownTimer = setInterval(() => {
-      cooldownRemaining -= 1;
-      if (cooldownRemaining <= 0) {
-        clearInterval(cooldownTimer);
-        cooldownTimer = null;
-        resendOtpBtn.disabled = false;
-        resendOtpBtn.textContent = "Resend OTP";
-      } else {
-        resendOtpBtn.textContent = `Resend OTP (${cooldownRemaining}s)`;
-      }
-    }, 1000);
-  }
+  const resendCooldownCtrl = createCooldownTimer(resendOtpBtn, "Resend OTP");
+  const startResendCooldown = (seconds) => resendCooldownCtrl.start(seconds);
 
   function stopOtpExpiryTimer() {
     if (expiryTimer) {
@@ -187,29 +167,8 @@
     document.getElementById("loginPhone").focus();
   });
 
-  // Live Password Strength Validation
-  function evaluatePasswordState() {
-    const pw = actNewPassword.value;
-    const confirm = actConfirmPassword.value;
-    const pwRules = [
-      ["ruleLen", pw.length >= 8],
-      ["ruleLetter", /[A-Za-z]/.test(pw)],
-      ["ruleNumber", /[0-9]/.test(pw)],
-      ["ruleSpecial", /[^A-Za-z0-9\s]/.test(pw)],
-    ];
-    const matchOk = pw.length > 0 && pw === confirm;
-    let pwValid = true;
-    pwRules.forEach(([id, ok]) => {
-      const el = document.getElementById(id);
-      el.classList.toggle("is-met", ok);
-      el.querySelector("i").className = ok ? "bi bi-check-circle-fill" : "bi bi-circle";
-      if (!ok) pwValid = false;
-    });
-    const matchEl = document.getElementById("ruleMatch");
-    matchEl.classList.toggle("is-met", matchOk);
-    matchEl.querySelector("i").className = matchOk ? "bi bi-check-circle-fill" : "bi bi-circle";
-    return { allOk: pwValid && matchOk, pwValid, matchOk };
-  }
+  // Live Password Strength Validation (reuses shared api.js helper)
+  const evaluatePasswordState = () => evaluatePasswordChecklist(actNewPassword, actConfirmPassword, "rule");
 
   actNewPassword.addEventListener("input", evaluatePasswordState);
   actConfirmPassword.addEventListener("input", evaluatePasswordState);

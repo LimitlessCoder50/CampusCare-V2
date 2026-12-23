@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -25,13 +25,14 @@ from backend.security import (
     clear_auth_cookie,
     create_jwt_token,
     decode_jwt_token,
+    enforce_otp_resend_cooldown,
+    evaluate_otp_attempt,
     generate_otp_code,
     get_current_personnel,
     hash_otp,
     hash_password,
     invalidate_auth_cache,
     set_auth_cookie,
-    verify_otp_hash,
     verify_password,
 )
 from backend.services.events import publish_admin_event
@@ -41,10 +42,21 @@ from backend.services.workflow import fetch_assignments_for_requests, format_wor
 router = APIRouter(prefix="/api/personnel", tags=["Maintenance Personnel"])
 
 
-def _parse_iso_utc(raw: Any) -> datetime:
-    if isinstance(raw, datetime):
-        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
-    return datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+def _issue_personnel_session(person: dict[str, Any], response: Response, *, activated_at: Any = None) -> dict[str, Any]:
+    """DRY helper: sets the HttpOnly personnel JWT cookie and returns the personnel profile dict."""
+    token = create_jwt_token(subject_id=person["id"], role="personnel")
+    set_auth_cookie(response, PERSONNEL_COOKIE_NAME, token)
+    return {
+        "id": person["id"],
+        "first_name": person["first_name"],
+        "middle_name": person.get("middle_name"),
+        "last_name": person["last_name"],
+        "display_name": format_person_name(person.get("first_name"), person.get("middle_name"), person.get("last_name")),
+        "phone_number": person["phone_number"],
+        "specializations": parse_json_list(person.get("specializations")),
+        "status": "active",
+        "activated_at": activated_at if activated_at is not None else person.get("activated_at"),
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -68,7 +80,6 @@ def _issue_personnel_otp(person: dict[str, Any], label: str) -> dict[str, Any]:
     now_iso = now.isoformat()
 
     with get_db() as db:
-        # Enforce 60-second resend cooldown (bypass if latest OTP is already locked out or expired)
         latest_otp = db.fetch_one(
             """
             SELECT id, attempts, max_attempts, expires_at, consumed_at, created_at
@@ -79,22 +90,7 @@ def _issue_personnel_otp(person: dict[str, Any], label: str) -> dict[str, Any]:
             """,
             (person["id"],),
         )
-        if latest_otp and not latest_otp.get("consumed_at"):
-            max_tries = min(int(latest_otp.get("max_attempts") or OTP_MAX_ATTEMPTS), OTP_MAX_ATTEMPTS)
-            locked_or_expired = (
-                int(latest_otp.get("attempts") or 0) >= max_tries
-                or now > _parse_iso_utc(latest_otp["expires_at"])
-            )
-            if not locked_or_expired:
-                last_sent = _parse_iso_utc(latest_otp["created_at"])
-                elapsed = (now - last_sent).total_seconds()
-                if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
-                    retry_after = max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
-                    raise HTTPException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail=f"Please wait {retry_after} seconds before requesting another OTP.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
+        enforce_otp_resend_cooldown(latest_otp, now)
 
         otp_code = generate_otp_code()
         expires_at = (now + timedelta(seconds=OTP_EXPIRE_SECONDS)).isoformat()
@@ -168,42 +164,17 @@ def _verify_personnel_otp(person: dict[str, Any], otp_code: str, token_role: str
             """,
             (person["id"],),
         )
-        if not otp_row:
-            raise HTTPException(status_code=400, detail="No active OTP found. Please request a new OTP.")
-
-        expires_at = _parse_iso_utc(otp_row["expires_at"])
-        if now > expires_at:
-            raise HTTPException(status_code=400, detail="OTP has expired (5-minute limit). Please request a new code.")
-
-        attempts = int(otp_row.get("attempts") or 0)
-        max_attempts = min(int(otp_row.get("max_attempts") or OTP_MAX_ATTEMPTS), OTP_MAX_ATTEMPTS)
-        if attempts >= max_attempts:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Maximum OTP retries ({max_attempts}) exceeded. Please resend a new verification code.",
-            )
-
-        if not verify_otp_hash(otp_code, otp_row["otp_hash"]):
-            new_attempts = attempts + 1
-            db.execute(
-                "UPDATE personnel_otps SET attempts = %s WHERE id = %s",
-                (new_attempts, otp_row["id"]),
-            )
-            remaining = max(0, max_attempts - new_attempts)
-            otp_error = (
-                f"Maximum OTP retries ({max_attempts}) exceeded. Please resend a new verification code."
-                if remaining == 0
-                else f"Incorrect OTP code. {remaining} attempt(s) remaining."
-            )
+        is_valid, new_attempts, otp_error = evaluate_otp_attempt(otp_row, otp_code, now)
+        if not is_valid:
+            if new_attempts is not None and otp_row:
+                db.execute("UPDATE personnel_otps SET attempts = %s WHERE id = %s", (new_attempts, otp_row["id"]))
         else:
-            otp_error = None
-            db.execute(
-                "UPDATE personnel_otps SET verified_at = %s WHERE id = %s",
-                (now_iso, otp_row["id"]),
-            )
+            assert otp_row is not None
+            db.execute("UPDATE personnel_otps SET verified_at = %s WHERE id = %s", (now_iso, otp_row["id"]))
 
     if otp_error:
         raise HTTPException(status_code=400, detail=otp_error)
+    assert otp_row is not None
 
     signed_token = create_jwt_token(
         subject_id=person["id"],
@@ -287,26 +258,11 @@ def _complete_personnel_password_save(
         )
 
     invalidate_auth_cache("personnel", person["id"])
-    session_token = create_jwt_token(subject_id=person["id"], role="personnel")
-    set_auth_cookie(response, PERSONNEL_COOKIE_NAME, session_token)
-    display_name = format_person_name(person.get("first_name"), person.get("middle_name"), person.get("last_name"))
+    profile = _issue_personnel_session(person, response, activated_at=activated_at)
     if expected_status == "pending_activation":
-        publish_admin_event("personnel_activated", personnel_name=display_name)
+        publish_admin_event("personnel_activated", personnel_name=profile["display_name"])
 
-    return {
-        "message": success_message,
-        "personnel": {
-            "id": person["id"],
-            "first_name": person["first_name"],
-            "middle_name": person.get("middle_name"),
-            "last_name": person["last_name"],
-            "display_name": display_name,
-            "phone_number": person["phone_number"],
-            "specializations": parse_json_list(person.get("specializations")),
-            "status": "active",
-            "activated_at": activated_at,
-        },
-    }
+    return {"message": success_message, "personnel": profile}
 
 
 # -----------------------------------------------------------------------------
@@ -412,7 +368,7 @@ def personnel_forgot_password_reset(
 # -----------------------------------------------------------------------------
 @router.post("/login")
 def personnel_login(payload: PersonnelLoginRequest, response: Response) -> dict[str, Any]:
-    with get_db() as db:
+    with get_db(readonly=True) as db:
         person = db.fetch_one(
             """
             SELECT id, sort_order, first_name, middle_name, last_name, phone_number, specializations, status, password_hash, activated_at
@@ -443,21 +399,7 @@ def personnel_login(payload: PersonnelLoginRequest, response: Response) -> dict[
             detail="Invalid phone number or password.",
         )
 
-    token = create_jwt_token(subject_id=person["id"], role="personnel")
-    set_auth_cookie(response, PERSONNEL_COOKIE_NAME, token)
-    return {
-        "personnel": {
-            "id": person["id"],
-            "first_name": person["first_name"],
-            "middle_name": person.get("middle_name"),
-            "last_name": person["last_name"],
-            "display_name": format_person_name(person.get("first_name"), person.get("middle_name"), person.get("last_name")),
-            "phone_number": person["phone_number"],
-            "specializations": parse_json_list(person.get("specializations")),
-            "status": person["status"],
-            "activated_at": person.get("activated_at"),
-        }
-    }
+    return {"personnel": _issue_personnel_session(person, response)}
 
 
 @router.post("/logout")

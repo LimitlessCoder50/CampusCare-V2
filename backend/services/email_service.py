@@ -48,6 +48,86 @@ def _record_email_log(
         logger.warning("Failed to record email_logs entry: %s", exc)
 
 
+def _send_via_mailjet(
+    recipient_email: str,
+    recipient_name: str,
+    subject: str,
+    text_body: str,
+    html_body: str,
+) -> tuple[str, str]:
+    """Single-responsibility Mailjet REST API v3.1 transport (HTTPS port 443)."""
+    payload = {
+        "Messages": [
+            {
+                "From": {"Email": settings.MAILJET_FROM_EMAIL, "Name": settings.MAILJET_FROM_NAME},
+                "To": [{"Email": recipient_email, "Name": recipient_name}],
+                "Subject": subject,
+                "TextPart": text_body,
+                "HTMLPart": html_body,
+            }
+        ]
+    }
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(
+                "https://api.mailjet.com/v3.1/send",
+                auth=(settings.MAILJET_API_KEY, settings.MAILJET_API_SECRET),
+                json=payload,
+            )
+        msg_ok = 200 <= resp.status_code < 300
+        if msg_ok:
+            try:
+                mj_data = resp.json()
+                first_msg = (mj_data.get("Messages") or [{}])[0]
+                if str(first_msg.get("Status") or "").lower() not in ("", "success"):
+                    msg_ok = False
+            except ValueError:
+                pass
+        return ("sent" if msg_ok else "failed"), f"HTTP {resp.status_code}: {resp.text[:300]}"
+    except Exception as exc:
+        logger.warning("Mailjet delivery failed for %s: %s", recipient_email, exc)
+        return "failed", str(exc)
+
+
+def _send_via_smtp(
+    recipient_email: str,
+    subject: str,
+    text_body: str,
+    html_body: str,
+) -> tuple[str, str]:
+    """Single-responsibility SMTP transport (local development fallback)."""
+    from_cfg = (settings.SMTP_FROM_EMAIL or "").strip()
+    if "@" in from_cfg:
+        from_addr, from_name = from_cfg, settings.MAILJET_FROM_NAME
+    else:
+        from_addr, from_name = settings.SMTP_USERNAME, (from_cfg or settings.MAILJET_FROM_NAME)
+
+    smtp_pass = settings.SMTP_PASSWORD.replace(" ", "")
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"{from_name} <{from_addr}>"
+    msg["To"] = recipient_email
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+    try:
+        if settings.SMTP_PORT == 465 and not settings.SMTP_USE_TLS:
+            with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+                server.login(settings.SMTP_USERNAME, smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+                server.ehlo()
+                if settings.SMTP_USE_TLS:
+                    server.starttls()
+                    server.ehlo()
+                server.login(settings.SMTP_USERNAME, smtp_pass)
+                server.send_message(msg)
+        return "sent", f"Delivered via {settings.SMTP_HOST}:{settings.SMTP_PORT}"
+    except Exception as exc:
+        logger.warning("SMTP delivery failed for %s: %s", recipient_email, exc)
+        return "failed", str(exc)
+
+
 def send_email_message(
     *,
     recipient_email: str,
@@ -59,90 +139,23 @@ def send_email_message(
     simulated_note: str | None = None,
 ) -> dict[str, str]:
     """
-    Shared DRY email dispatcher supporting Mailjet REST API v3.1, SMTP (Gmail App Password),
-    and local simulated fallback. Always records delivery in `email_logs`.
+    Shared DRY email dispatcher supporting Mailjet REST API v3.1, SMTP fallback,
+    and local simulated mode. Always records delivery in `email_logs`.
     """
-    # Option A: Mailjet REST API v3.1
     if settings.MAILJET_API_KEY and settings.MAILJET_API_SECRET:
-        payload = {
-            "Messages": [
-                {
-                    "From": {"Email": settings.MAILJET_FROM_EMAIL, "Name": settings.MAILJET_FROM_NAME},
-                    "To": [{"Email": recipient_email, "Name": recipient_name}],
-                    "Subject": subject,
-                    "TextPart": text_body,
-                    "HTMLPart": html_body,
-                }
-            ]
-        }
-        try:
-            with httpx.Client(timeout=15.0) as client:
-                resp = client.post(
-                    "https://api.mailjet.com/v3.1/send",
-                    auth=(settings.MAILJET_API_KEY, settings.MAILJET_API_SECRET),
-                    json=payload,
-                )
-            msg_ok = 200 <= resp.status_code < 300
-            if msg_ok:
-                try:
-                    mj_data = resp.json()
-                    first_msg = (mj_data.get("Messages") or [{}])[0]
-                    if str(first_msg.get("Status") or "").lower() not in ("", "success"):
-                        msg_ok = False
-                except ValueError:
-                    pass
-            status = "sent" if msg_ok else "failed"
-            detail = f"HTTP {resp.status_code}: {resp.text[:300]}"
-            _record_email_log(work_request_id, recipient_email, subject, "mailjet", status, detail)
-            return {"provider": "mailjet", "status": status, "detail": detail}
-        except Exception as exc:
-            logger.warning("Mailjet delivery failed for %s: %s", recipient_email, exc)
-            _record_email_log(work_request_id, recipient_email, subject, "mailjet", "failed", str(exc))
-            return {"provider": "mailjet", "status": "failed", "detail": str(exc)}
+        provider = "mailjet"
+        delivery_status, detail = _send_via_mailjet(recipient_email, recipient_name, subject, text_body, html_body)
+    elif settings.SMTP_HOST and settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+        provider = "smtp"
+        delivery_status, detail = _send_via_smtp(recipient_email, subject, text_body, html_body)
+    else:
+        provider = "simulated"
+        delivery_status = "simulated"
+        detail = simulated_note or "Email provider not configured (local demo mode)."
+        logger.info("[CampusCare Email Simulated] To: %s | Subject: %s | %s", recipient_email, subject, detail)
 
-    # Option B: SMTP (e.g., Gmail App Password)
-    if settings.SMTP_HOST and settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-        from_cfg = (settings.SMTP_FROM_EMAIL or "").strip()
-        if "@" in from_cfg:
-            from_addr = from_cfg
-            from_name = settings.MAILJET_FROM_NAME
-        else:
-            from_addr = settings.SMTP_USERNAME
-            from_name = from_cfg or settings.MAILJET_FROM_NAME
-
-        smtp_pass = settings.SMTP_PASSWORD.replace(" ", "")
-        msg = EmailMessage()
-        msg["Subject"] = subject
-        msg["From"] = f"{from_name} <{from_addr}>"
-        msg["To"] = recipient_email
-        msg.set_content(text_body)
-        msg.add_alternative(html_body, subtype="html")
-        try:
-            if settings.SMTP_PORT == 465 and not settings.SMTP_USE_TLS:
-                with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-                    server.login(settings.SMTP_USERNAME, smtp_pass)
-                    server.send_message(msg)
-            else:
-                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-                    server.ehlo()
-                    if settings.SMTP_USE_TLS:
-                        server.starttls()
-                        server.ehlo()
-                    server.login(settings.SMTP_USERNAME, smtp_pass)
-                    server.send_message(msg)
-            detail = f"Delivered via {settings.SMTP_HOST}:{settings.SMTP_PORT}"
-            _record_email_log(work_request_id, recipient_email, subject, "smtp", "sent", detail)
-            return {"provider": "smtp", "status": "sent", "detail": detail}
-        except Exception as exc:
-            logger.warning("SMTP delivery failed for %s: %s", recipient_email, exc)
-            _record_email_log(work_request_id, recipient_email, subject, "smtp", "failed", str(exc))
-            return {"provider": "smtp", "status": "failed", "detail": str(exc)}
-
-    # Local Demo Mode (no Mailjet/SMTP keys configured)
-    note = simulated_note or "Email provider not configured (local demo mode)."
-    logger.info("[CampusCare Email Simulated] To: %s | Subject: %s | %s", recipient_email, subject, note)
-    _record_email_log(work_request_id, recipient_email, subject, "simulated", "simulated", note)
-    return {"provider": "simulated", "status": "simulated", "detail": note}
+    _record_email_log(work_request_id, recipient_email, subject, provider, delivery_status, detail)
+    return {"provider": provider, "status": delivery_status, "detail": detail}
 
 
 def send_admin_pending_request_alert(work_request: dict[str, Any]) -> None:

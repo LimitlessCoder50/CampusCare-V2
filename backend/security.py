@@ -10,8 +10,8 @@ import jwt
 from fastapi import HTTPException, Request, Response, status
 from passlib.context import CryptContext
 
-from backend.config import OTP_LENGTH, settings
-from backend.database import format_person_name, get_db, parse_bool, parse_json_list
+from backend.config import OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, settings
+from backend.database import format_person_name, get_db, parse_bool, parse_json_list, parse_utc_datetime
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -103,6 +103,72 @@ def verify_otp_hash(otp_code: str, otp_hash: str) -> bool:
     return verify_password(otp_code, otp_hash)
 
 
+def enforce_otp_resend_cooldown(
+    latest_otp: dict[str, Any] | None,
+    now: datetime,
+    *,
+    cooldown_seconds: int = OTP_RESEND_COOLDOWN_SECONDS,
+    max_attempts: int = OTP_MAX_ATTEMPTS,
+) -> None:
+    """
+    DRY + Fail-Fast OTP resend guard shared by Admin and Personnel portals.
+    Allows immediate resend if the latest code is already locked out or expired;
+    otherwise raises HTTP 429 with Retry-After.
+    """
+    if not latest_otp or latest_otp.get("consumed_at"):
+        return
+    effective_max = min(int(latest_otp.get("max_attempts") or max_attempts), max_attempts)
+    locked_or_expired = (
+        int(latest_otp.get("attempts") or 0) >= effective_max
+        or now > parse_utc_datetime(latest_otp["expires_at"])
+    )
+    if locked_or_expired:
+        return
+    elapsed = (now - parse_utc_datetime(latest_otp["created_at"])).total_seconds()
+    if elapsed < cooldown_seconds:
+        retry_after = max(1, int(cooldown_seconds - elapsed))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {retry_after} seconds before requesting another OTP.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def evaluate_otp_attempt(
+    otp_row: dict[str, Any] | None,
+    otp_code: str,
+    now: datetime,
+    *,
+    max_attempts: int = OTP_MAX_ATTEMPTS,
+) -> tuple[bool, int | None, str | None]:
+    """
+    Pure DRY OTP verifier shared by Admin and Personnel portals.
+    Returns (is_valid, new_attempt_count_if_wrong, error_detail).
+    Callers persist `new_attempt_count_if_wrong` BEFORE raising HTTPException so
+    database rollbacks never erase failed attempt counts.
+    """
+    if not otp_row:
+        return False, None, "No active OTP found. Please resend a new verification code."
+
+    effective_max = min(int(otp_row.get("max_attempts") or max_attempts), max_attempts)
+    attempts = int(otp_row.get("attempts") or 0)
+
+    if now > parse_utc_datetime(otp_row["expires_at"]):
+        return False, None, "OTP has expired (5-minute limit). Please resend a new verification code."
+    if attempts >= effective_max:
+        return False, None, f"Maximum OTP retries ({effective_max}) exceeded. Please resend a new verification code."
+    if not verify_otp_hash(otp_code, otp_row["otp_hash"]):
+        new_attempts = attempts + 1
+        remaining = max(0, effective_max - new_attempts)
+        msg = (
+            f"Maximum OTP retries ({effective_max}) exceeded. Please resend a new verification code."
+            if remaining == 0
+            else f"Incorrect OTP code. {remaining} attempt(s) remaining."
+        )
+        return False, new_attempts, msg
+    return True, None, None
+
+
 def create_jwt_token(
     subject_id: str,
     role: str,
@@ -179,7 +245,7 @@ def get_current_admin(request: Request) -> dict[str, Any]:
     if cached and cached[0] > now_mono:
         return dict(cached[1])
 
-    with get_db() as db:
+    with get_db(readonly=True) as db:
         admin = db.fetch_one(
             """
             SELECT id, first_name, middle_name, last_name, email, role, is_active, created_at
@@ -220,7 +286,7 @@ def get_current_personnel(request: Request) -> dict[str, Any]:
     if cached and cached[0] > now_mono:
         return dict(cached[1])
 
-    with get_db() as db:
+    with get_db(readonly=True) as db:
         person = db.fetch_one(
             """
             SELECT id, sort_order, first_name, middle_name, last_name, phone_number, specializations, status, activated_at, created_at

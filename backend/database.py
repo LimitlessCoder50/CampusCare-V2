@@ -257,6 +257,13 @@ def utc_now_iso() -> str:
     return utc_now().isoformat()
 
 
+def parse_utc_datetime(raw: Any) -> datetime:
+    """DRY helper: parses a DB datetime or ISO-8601 string into an aware UTC datetime."""
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+
+
 def serialize_value(val: Any) -> Any:
     if isinstance(val, datetime):
         return val.astimezone(timezone.utc).isoformat()

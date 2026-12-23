@@ -424,6 +424,74 @@ window.CampusCare = (function () {
     }
   }
 
+  // DRY: shared 5-rule live password checklist (Admin Profile/Forgot & Personnel Activation/Forgot)
+  function evaluatePasswordChecklist(pwInput, confirmInput, prefix) {
+    const pw = pwInput ? pwInput.value : "";
+    const confirm = confirmInput ? confirmInput.value : "";
+    const pwRules = [
+      [`${prefix}Len`, pw.length >= 8],
+      [`${prefix}Letter`, /[A-Za-z]/.test(pw)],
+      [`${prefix}Number`, /[0-9]/.test(pw)],
+      [`${prefix}Special`, /[^A-Za-z0-9\s]/.test(pw)],
+    ];
+    let pwValid = true;
+    pwRules.forEach(([id, ok]) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.toggle("is-met", ok);
+        const icon = el.querySelector("i");
+        if (icon) icon.className = ok ? "bi bi-check-circle-fill" : "bi bi-circle";
+      }
+      if (!ok) pwValid = false;
+    });
+    const matchOk = pw.length > 0 && pw === confirm;
+    const matchEl = document.getElementById(`${prefix}Match`);
+    if (matchEl) {
+      matchEl.classList.toggle("is-met", matchOk);
+      const icon = matchEl.querySelector("i");
+      if (icon) icon.className = matchOk ? "bi bi-check-circle-fill" : "bi bi-circle";
+    }
+    return { allOk: pwValid && matchOk, pwValid, matchOk };
+  }
+
+  // DRY: shared countdown cooldown controller for OTP Resend buttons
+  function createCooldownTimer(buttonEl, label = "Resend OTP") {
+    let timer = null;
+    let remaining = 0;
+
+    function stop() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function start(seconds) {
+      stop();
+      remaining = Math.max(0, Number(seconds) || 0);
+      if (!buttonEl) return;
+      if (remaining <= 0) {
+        buttonEl.disabled = false;
+        buttonEl.textContent = label;
+        return;
+      }
+      buttonEl.disabled = true;
+      buttonEl.textContent = `${label} (${remaining}s)`;
+      timer = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          stop();
+          buttonEl.disabled = false;
+          buttonEl.textContent = label;
+        } else {
+          buttonEl.textContent = `${label} (${remaining}s)`;
+        }
+      }, 1000);
+    }
+
+    return { start, stop };
+  }
+
   return {
     escapeHtml,
     apiFetch,
@@ -441,6 +509,8 @@ window.CampusCare = (function () {
     validateRequiredFields,
     calculateDurationPreview,
     createOtpInputGroup,
+    evaluatePasswordChecklist,
+    createCooldownTimer,
     copyTextToClipboard,
     compressImageFile,
     showToast,

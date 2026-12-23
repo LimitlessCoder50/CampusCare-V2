@@ -14,6 +14,8 @@
     capitalizeFirst,
     validateRequiredFields,
     createOtpInputGroup,
+    evaluatePasswordChecklist,
+    createCooldownTimer,
     showToast,
   } = window.CampusCare;
 
@@ -51,8 +53,6 @@
   let cachedRequests = [];
   let cachedRoster = null;
   let searchDebounce = null;
-  let adminOtpTimer = null;
-  let adminOtpCooldown = 0;
   let adminOtpPurpose = "password_reset";
   let emailChangeToken = null;
   let forgotResetEmail = "";
@@ -1091,29 +1091,11 @@
     syncChangeEmailButton();
   }
 
-  // DRY password strength checklist helper (shared by Profile Reset & Forgot Password)
-  function evaluatePasswordRules(pwInputId, confirmInputId, prefix) {
-    const pw = $(pwInputId).value;
-    const confirm = $(confirmInputId).value;
-    const checks = [
-      [`${prefix}Len`, pw.length >= 8],
-      [`${prefix}Letter`, /[A-Za-z]/.test(pw)],
-      [`${prefix}Number`, /[0-9]/.test(pw)],
-      [`${prefix}Special`, /[^A-Za-z0-9\s]/.test(pw)],
-      [`${prefix}Match`, pw.length > 0 && pw === confirm],
-    ];
-    let allOk = true;
-    checks.forEach(([id, ok]) => {
-      const el = $(id);
-      el.classList.toggle("is-met", ok);
-      el.querySelector("i").className = ok ? "bi bi-check-circle-fill" : "bi bi-circle";
-      if (!ok) allOk = false;
-    });
-    return allOk;
-  }
-
-  const updateAdminPasswordChecklist = () => evaluatePasswordRules("profileNewPassword", "profileConfirmPassword", "adminPw");
-  const updateForgotPasswordChecklist = () => evaluatePasswordRules("forgotNewPassword", "forgotConfirmPassword", "forgotPw");
+  // DRY password strength checklist (reuses shared api.js helper)
+  const updateAdminPasswordChecklist = () =>
+    evaluatePasswordChecklist($("profileNewPassword"), $("profileConfirmPassword"), "adminPw").allOk;
+  const updateForgotPasswordChecklist = () =>
+    evaluatePasswordChecklist($("forgotNewPassword"), $("forgotConfirmPassword"), "forgotPw").allOk;
 
   $("profileNewPassword").addEventListener("input", updateAdminPasswordChecklist);
   $("profileConfirmPassword").addEventListener("input", updateAdminPasswordChecklist);
@@ -1154,29 +1136,8 @@
     }
   });
 
-  function startAdminOtpCooldown(seconds) {
-    if (adminOtpTimer) clearInterval(adminOtpTimer);
-    const resendBtn = $("resendAdminOtpBtn");
-    adminOtpCooldown = seconds;
-    if (seconds <= 0) {
-      resendBtn.disabled = false;
-      resendBtn.textContent = "Resend OTP";
-      return;
-    }
-    resendBtn.disabled = true;
-    resendBtn.textContent = `Resend OTP (${adminOtpCooldown}s)`;
-    adminOtpTimer = setInterval(() => {
-      adminOtpCooldown -= 1;
-      if (adminOtpCooldown <= 0) {
-        clearInterval(adminOtpTimer);
-        adminOtpTimer = null;
-        resendBtn.disabled = false;
-        resendBtn.textContent = "Resend OTP";
-      } else {
-        resendBtn.textContent = `Resend OTP (${adminOtpCooldown}s)`;
-      }
-    }, 1000);
-  }
+  const adminOtpCooldownCtrl = createCooldownTimer($("resendAdminOtpBtn"), "Resend OTP");
+  const startAdminOtpCooldown = (seconds) => adminOtpCooldownCtrl.start(seconds);
 
   function showOtpModalStep(step) {
     $("forgotEmailForm").classList.toggle("d-none", step !== "email");

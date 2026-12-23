@@ -5,7 +5,7 @@ import csv
 import io
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, AsyncGenerator
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
@@ -13,13 +13,14 @@ from fastapi.responses import StreamingResponse
 
 from backend.config import (
     OTP_EXPIRE_SECONDS,
+    OTP_MAX_ATTEMPTS,
     OTP_RESEND_COOLDOWN_SECONDS,
     SIGNATORIES,
     VALID_REQUEST_TYPES,
     VALID_STATUSES,
     settings,
 )
-from backend.database import DBConnection, format_person_name, get_db, parse_bool, parse_json_list, utc_now, utc_now_iso
+from backend.database import DBConnection, format_person_name, get_db, parse_bool, parse_json_list, parse_utc_datetime, utc_now, utc_now_iso
 from backend.schemas import (
     AdminForgotPasswordOtpRequest,
     AdminForgotPasswordResetRequest,
@@ -43,13 +44,14 @@ from backend.security import (
     clear_auth_cookie,
     create_jwt_token,
     decode_jwt_token,
+    enforce_otp_resend_cooldown,
+    evaluate_otp_attempt,
     generate_otp_code,
     get_current_admin,
     hash_otp,
     hash_password,
     invalidate_auth_cache,
     set_auth_cookie,
-    verify_otp_hash,
     verify_password,
 )
 from backend.services.email_service import send_admin_otp_email
@@ -393,15 +395,6 @@ async def admin_live_events(
 # -----------------------------------------------------------------------------
 # Admin Profile Settings & DRY Gmail OTP Verification (Max 3 Retries)
 # -----------------------------------------------------------------------------
-ADMIN_OTP_MAX_ATTEMPTS = 3
-
-
-def _parse_utc(raw: Any) -> datetime:
-    if isinstance(raw, datetime):
-        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
-    return datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-
-
 def _issue_admin_otp(admin: dict[str, Any], purpose: str) -> dict[str, Any]:
     """DRY helper: issues a 6-digit OTP (max 3 attempts) to the admin's currently registered email."""
     now = utc_now()
@@ -417,20 +410,7 @@ def _issue_admin_otp(admin: dict[str, Any], purpose: str) -> dict[str, Any]:
             """,
             (admin["id"], purpose),
         )
-        if latest and not latest.get("consumed_at"):
-            locked_or_expired = (
-                int(latest.get("attempts") or 0) >= int(latest.get("max_attempts") or ADMIN_OTP_MAX_ATTEMPTS)
-                or now > _parse_utc(latest["expires_at"])
-            )
-            if not locked_or_expired:
-                elapsed = (now - _parse_utc(latest["created_at"])).total_seconds()
-                if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
-                    retry_after = max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
-                    raise HTTPException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail=f"Please wait {retry_after} seconds before resending a new OTP.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
+        enforce_otp_resend_cooldown(latest, now)
 
         otp_code = generate_otp_code()
         expires_at = (now + timedelta(seconds=OTP_EXPIRE_SECONDS)).isoformat()
@@ -439,7 +419,7 @@ def _issue_admin_otp(admin: dict[str, Any], purpose: str) -> dict[str, Any]:
             INSERT INTO admin_otps (id, admin_id, email, purpose, otp_hash, expires_at, attempts, max_attempts, created_at)
             VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s)
             """,
-            (str(uuid.uuid4()), admin["id"], admin["email"], purpose, hash_otp(otp_code), expires_at, ADMIN_OTP_MAX_ATTEMPTS, now_iso),
+            (str(uuid.uuid4()), admin["id"], admin["email"], purpose, hash_otp(otp_code), expires_at, OTP_MAX_ATTEMPTS, now_iso),
         )
 
     email_result = send_admin_otp_email(admin["display_name"], admin["email"], otp_code, purpose=purpose)
@@ -454,7 +434,7 @@ def _issue_admin_otp(admin: dict[str, Any], purpose: str) -> dict[str, Any]:
         "email": admin["email"],
         "purpose": purpose,
         "expires_in_seconds": OTP_EXPIRE_SECONDS,
-        "max_attempts": ADMIN_OTP_MAX_ATTEMPTS,
+        "max_attempts": OTP_MAX_ATTEMPTS,
         "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS,
         "email_status": email_result["status"],
     }
@@ -485,27 +465,15 @@ def _verify_and_consume_admin_otp(
             """,
             (admin_id, purpose),
         )
-        if not otp_row:
-            error_detail = "No active OTP found. Please resend a new verification code."
-        else:
-            max_attempts = int(otp_row.get("max_attempts") or ADMIN_OTP_MAX_ATTEMPTS)
-            attempts = int(otp_row.get("attempts") or 0)
-            if attempts >= max_attempts:
-                error_detail = "Maximum OTP retries (3) exceeded. Please resend a new verification code."
-            elif now > _parse_utc(otp_row["expires_at"]):
-                error_detail = "OTP has expired. Please resend a new verification code."
-            elif not verify_otp_hash(otp_code, otp_row["otp_hash"]):
-                new_attempts = attempts + 1
+        is_valid, new_attempts, error_detail = evaluate_otp_attempt(otp_row, otp_code, now)
+        if not is_valid:
+            if new_attempts is not None and otp_row:
                 db.execute("UPDATE admin_otps SET attempts = %s WHERE id = %s", (new_attempts, otp_row["id"]))
-                remaining = max_attempts - new_attempts
-                if remaining <= 0:
-                    error_detail = "Maximum OTP retries (3) exceeded. Please resend a new verification code."
-                else:
-                    error_detail = f"Incorrect OTP code. {remaining} attempt(s) remaining."
-            else:
-                if callable(on_verified):
-                    on_verified(db, now_iso)
-                db.execute("UPDATE admin_otps SET consumed_at = %s WHERE id = %s", (now_iso, otp_row["id"]))
+        else:
+            assert otp_row is not None
+            if callable(on_verified):
+                on_verified(db, now_iso)
+            db.execute("UPDATE admin_otps SET consumed_at = %s WHERE id = %s", (now_iso, otp_row["id"]))
 
     if error_detail:
         raise HTTPException(status_code=400, detail=error_detail)
@@ -1132,8 +1100,8 @@ def get_summary_report(
 
         if st == "completed" and r.get("created_at") and r.get("completed_at"):
             try:
-                c_at = datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
-                f_at = datetime.fromisoformat(str(r["completed_at"]).replace("Z", "+00:00"))
+                c_at = parse_utc_datetime(r["created_at"])
+                f_at = parse_utc_datetime(r["completed_at"])
                 turnaround_hours.append(max(0.0, (f_at - c_at).total_seconds() / 3600.0))
             except ValueError:
                 pass
