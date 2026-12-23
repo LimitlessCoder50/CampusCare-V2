@@ -3,7 +3,34 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from backend.config import VALID_REQUEST_TYPES
 from backend.database import DBConnection, format_person_name, parse_bool, parse_json_list
+
+
+_REQUEST_TYPE_CANONICAL = {t.lower(): t for t in VALID_REQUEST_TYPES}
+
+
+def parse_request_types(raw: str | list[str] | None) -> list[str]:
+    """Parses a comma-separated string or list into deduplicated canonical request types."""
+    if not raw:
+        return []
+    items = raw if isinstance(raw, list) else [raw]
+    found: set[str] = set()
+    for item in items:
+        for part in str(item or "").split(","):
+            canon = _REQUEST_TYPE_CANONICAL.get(part.strip().lower())
+            if canon:
+                found.add(canon)
+    return [t for t in VALID_REQUEST_TYPES if t in found]
+
+
+def format_request_type_display(request_type: str | None, request_type_other: str | None = None) -> str:
+    """Formats single or multiple request types, expanding 'Others' when specified."""
+    types = parse_request_types(request_type)
+    other = str(request_type_other or "").strip()
+    if not types:
+        return str(request_type or "").strip()
+    return ", ".join(f"Others ({other})" if (t == "Others" and other) else t for t in types)
 
 
 def calculate_time_duration(
@@ -90,8 +117,8 @@ def find_auto_matched_personnel(
     request_type_other: str | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Returns all ACTIVE maintenance personnel whose specializations match `request_type`
-    (or custom `request_type_other` when `request_type == 'Others'`).
+    Returns all ACTIVE maintenance personnel whose specializations match any selected
+    `request_type` (or custom `request_type_other` items when 'Others' is selected).
     """
     rows = db.fetch_all(
         """
@@ -101,9 +128,12 @@ def find_auto_matched_personnel(
         ORDER BY sort_order ASC, last_name ASC, first_name ASC
         """
     )
-    targets = {request_type.strip().lower()}
+    targets = {t.lower() for t in parse_request_types(request_type)}
     if request_type_other and request_type_other.strip():
-        targets.add(request_type_other.strip().lower())
+        for part in request_type_other.split(","):
+            cleaned = part.strip().lower()
+            if cleaned:
+                targets.add(cleaned)
 
     matched: list[dict[str, Any]] = []
     for row in rows:
@@ -187,6 +217,7 @@ def format_work_request_row(
         "requester_last_name": row.get("requester_last_name"),
         "requested_by": requester_display,
         "request_type": row["request_type"],
+        "request_types": parse_request_types(row.get("request_type")),
         "request_type_other": row.get("request_type_other"),
         "location": row["location"],
         "description_of_work": row["description_of_work"],
@@ -233,9 +264,9 @@ def format_work_request_row(
 
 
 def build_dispatch_sms(work_request: dict[str, Any], personnel_name: str) -> str:
-    req_type = work_request["request_type"]
-    if req_type == "Others" and work_request.get("request_type_other"):
-        req_type = f"Others ({work_request['request_type_other']})"
+    req_type = format_request_type_display(
+        work_request.get("request_type"), work_request.get("request_type_other")
+    )
     schedule = f"{work_request['date_start']} to {work_request['date_finish']}"
     if work_request.get("time_start") and work_request.get("time_finish"):
         schedule += f" ({work_request['time_start']}-{work_request['time_finish']})"

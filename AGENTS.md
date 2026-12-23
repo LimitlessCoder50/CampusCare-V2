@@ -47,7 +47,7 @@ This file defines the mandatory engineering principles, architecture rules, and 
 - Endpoints, status codes, field names, and UI controls must behave exactly as a user or maintainer expects:
   - Atomic names (`first_name`, `middle_name`, `last_name`) everywhere — never collapse names into a single `full_name` column or single input field.
   - Missing required inputs highlight directly in red (`is-invalid`) without noisy redundant banners.
-  - Phone number placeholders always use `+639XXXXXXXXX`.
+  - Phone number fields always display a fixed `+63` left prefix with a 10-digit max (`9XXXXXXXXX`) input.
   - Default `Availability of Materials` is always `Not Applicable`.
   - Never expose raw OTPs in logs or UI (mask as `******`), and never expose personnel phone numbers on `/track`.
 
@@ -75,7 +75,17 @@ This file defines the mandatory engineering principles, architecture rules, and 
 
 ---
 
-## 6. Project Conventions Checklist
+## 6. UI Copy & Visual Minimalism (No Filler Text)
+
+- **No filler subtitles:** Do not add subtitles, taglines, or descriptive sentences beneath page headings, section headers, or modal titles.
+- **Let labels speak for themselves:** Use clear, self-explanatory headings, field labels, button text, and placeholders instead of extra prose or `.form-text` helper paragraphs.
+- **Keep instructions out of the main layout:** Do not clutter forms, dashboards, drawers, or login cards with instructional paragraphs or multi-sentence guidance blocks.
+- **No redundant onboarding notes:** Avoid "How it works", "First time here?", or "Enter your ... to ..." onboarding blurbs when the form fields and button labels already make the action obvious.
+- **Keep only actionable dynamic feedback:** Preserve concise error messages, status badges, and essential contextual info (e.g., OTP target email/phone, attempt limit, expiry timer, rejection reason, completion remarks).
+
+---
+
+## 7. Project Conventions Checklist
 
 1. **Performance:** Keep Admin and Work Request actions `< 2s` (use `get_db(readonly=True)` for read-only queries, bulk `INSERT`s, `UPDATE ... RETURNING *`, persistent HTTP keep-alive clients, and SSE instead of polling).
 2. **Database Migrations:** Any change to `schema.sql` MUST include a corresponding numbered SQL script in `migrations/`.

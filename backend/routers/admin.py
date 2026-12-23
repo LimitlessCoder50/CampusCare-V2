@@ -61,6 +61,7 @@ from backend.services.workflow import (
     build_dispatch_sms,
     fetch_assignments_for_requests,
     format_work_request_row,
+    parse_request_types,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["MESO Admin"])
@@ -220,8 +221,8 @@ def _build_request_filter(
         clauses.append("status = %s")
         params.append(status_filter)
     if request_type and request_type in VALID_REQUEST_TYPES:
-        clauses.append("request_type = %s")
-        params.append(request_type)
+        clauses.append("(', ' || request_type || ', ') LIKE %s")
+        params.append(f"%, {request_type}, %")
     if office and office.strip():
         clauses.append("LOWER(requesting_office) LIKE %s")
         params.append(f"%{office.strip().lower()}%")
@@ -263,17 +264,33 @@ def _issue_admin_session(admin: dict[str, Any], response: Response) -> dict[str,
 @router.post("/login")
 def admin_login(payload: AdminLoginRequest, response: Response) -> dict[str, Any]:
     with get_db(readonly=True) as db:
-        admin = db.fetch_one(
-            "SELECT id, first_name, middle_name, last_name, email, password_hash, role, is_active FROM admin_users WHERE LOWER(email) = %s",
-            (payload.email,),
+        active_admins = db.fetch_all(
+            "SELECT id, first_name, middle_name, last_name, email, password_hash, role, is_active FROM admin_users WHERE is_active = TRUE"
         )
-    if not admin or not parse_bool(admin.get("is_active")) or not verify_password(payload.password, admin.get("password_hash")):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid MESO Admin email or password.")
 
-    return {
-        "admin": _issue_admin_session(admin, response),
-        "system": _get_system_info(),
-    }
+    matched_admin = next((a for a in active_admins if str(a.get("email") or "").lower() == payload.email), None)
+    if matched_admin:
+        if verify_password(payload.password, matched_admin.get("password_hash")):
+            return {
+                "admin": _issue_admin_session(matched_admin, response),
+                "system": _get_system_info(),
+                "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+            }
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"message": "Invalid password.", "fields": ["password"]},
+        )
+
+    password_matches_any = any(verify_password(payload.password, a.get("password_hash")) for a in active_admins)
+    if password_matches_any:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"message": "Invalid email address.", "fields": ["email"]},
+        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"message": "Invalid email address and password.", "fields": ["email", "password"]},
+    )
 
 
 @router.post("/logout")
@@ -344,12 +361,17 @@ def forgot_password_complete_reset(
     return {
         "message": "Password changed successfully. Signed in to MESO Admin Dashboard.",
         "admin": _issue_admin_session(row, response),
+        "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
     }
 
 
 @router.get("/me")
 def admin_me(admin: dict[str, Any] = Depends(get_current_admin)) -> dict[str, Any]:
-    return {"admin": admin, "system": _get_system_info()}
+    return {
+        "admin": admin,
+        "system": _get_system_info(),
+        "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+    }
 
 
 @router.get("/events")
@@ -362,6 +384,8 @@ async def admin_live_events(
     Holds zero database connections while idle; wakes instantly when a work request
     is submitted or completed by personnel.
     """
+    token = request.cookies.get(ADMIN_COOKIE_NAME) or ""
+    token_exp = int(decode_jwt_token(token).get("exp") or 0)
     q = admin_event_bus.subscribe()
 
     async def event_generator() -> AsyncGenerator[str, None]:
@@ -370,9 +394,13 @@ async def admin_live_events(
             while True:
                 if await request.is_disconnected():
                     break
+                if token_exp and utc_now().timestamp() >= token_exp:
+                    break
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=25.0)
                 except asyncio.TimeoutError:
+                    if token_exp and utc_now().timestamp() >= token_exp:
+                        break
                     yield ": keepalive\n\n"
                     continue
                 if msg is None:
@@ -596,7 +624,7 @@ def send_test_sms(
         recipient_phone=payload.phone_number,
         message=final_msg,
         purpose="test",
-        recipient_name=f"Test ({admin['display_name']})",
+        recipient_name=admin["display_name"],
     )
     if result["status"] == "failed":
         raise HTTPException(
@@ -991,8 +1019,11 @@ def update_personnel(
             updates.append("sort_order = %s")
             params.append(payload.sort_order)
         if payload.status is not None:
-            if payload.status == "active" and not current.get("password_hash"):
-                raise HTTPException(status_code=400, detail="Personnel must complete Phone + OTP activation before becoming active.")
+            if current.get("status") == "pending_activation" or not current.get("password_hash"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Account status can only be toggled after the personnel completes activation.",
+                )
             updates.append("status = %s")
             params.append(payload.status)
 
@@ -1067,7 +1098,7 @@ def get_summary_report(
             f"""
             SELECT id, tracking_code, requesting_office,
                    requester_first_name, requester_middle_name, requester_last_name,
-                   request_type, location, date_start, date_finish, time_duration, status,
+                   request_type, request_type_other, location, date_start, date_finish, time_duration, status,
                    materials_availability, created_at, completed_at
             FROM work_requests
             {where_sql}
@@ -1092,8 +1123,9 @@ def get_summary_report(
         st, rt, off = r["status"], r["request_type"], r["requesting_office"]
         if st in status_counts:
             status_counts[st] += 1
-        if rt in type_counts:
-            type_counts[rt] += 1
+        for t in parse_request_types(rt):
+            if t in type_counts:
+                type_counts[t] += 1
         office_counts[off] = office_counts.get(off, 0) + 1
         mat = r.get("materials_availability") or "Unset"
         materials_counts[mat] = materials_counts.get(mat, 0) + 1
@@ -1223,6 +1255,8 @@ def _query_sms_logs(db: DBConnection, limit: int) -> list[dict[str, Any]]:
         (limit,),
     )
     for row in rows:
+        if row.get("recipient_name"):
+            row["recipient_name"] = re.sub(r"^Test\s*\((.+)\)$", r"\1", str(row["recipient_name"]), flags=re.IGNORECASE)
         if row.get("message_body"):
             row["message_body"] = re.sub(r"(OTP:\s*)\d{6}", r"\1******", str(row["message_body"]))
         if row.get("purpose") == "otp" and row.get("gateway_response"):

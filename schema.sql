@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS work_requests (
     requester_middle_name TEXT,
     requester_last_name TEXT NOT NULL,
     request_type TEXT NOT NULL
-        CHECK (request_type IN ('Electrical', 'Plumbing', 'Repair and Maintenance', 'Others')),
+        CHECK (char_length(trim(request_type)) > 0),
     request_type_other TEXT,
     location TEXT NOT NULL,
     description_of_work TEXT NOT NULL,
@@ -259,17 +259,17 @@ END $$;
 -- -----------------------------------------------------------------------------
 INSERT INTO maintenance_personnel (sort_order, first_name, middle_name, last_name, phone_number, specializations, status)
 VALUES
-    (1,  'Personnel 01', NULL, 'Electrical',      '09170000001', '["Electrical"]'::jsonb, 'pending_activation'),
-    (2,  'Personnel 02', NULL, 'Electrical',      '09170000002', '["Electrical", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
-    (3,  'Personnel 03', NULL, 'Electrical',      '09170000003', '["Electrical"]'::jsonb, 'pending_activation'),
-    (4,  'Personnel 04', NULL, 'Plumbing',        '09170000004', '["Plumbing"]'::jsonb, 'pending_activation'),
-    (5,  'Personnel 05', NULL, 'Plumbing',        '09170000005', '["Plumbing", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
-    (6,  'Personnel 06', NULL, 'Plumbing',        '09170000006', '["Plumbing"]'::jsonb, 'pending_activation'),
-    (7,  'Personnel 07', NULL, 'Maintenance',     '09170000007', '["Repair and Maintenance"]'::jsonb, 'pending_activation'),
-    (8,  'Personnel 08', NULL, 'Maintenance',     '09170000008', '["Repair and Maintenance"]'::jsonb, 'pending_activation'),
-    (9,  'Personnel 09', NULL, 'Maintenance',     '09170000009', '["Repair and Maintenance", "Electrical"]'::jsonb, 'pending_activation'),
-    (10, 'Personnel 10', NULL, 'Maintenance',     '09170000010', '["Repair and Maintenance", "Plumbing"]'::jsonb, 'pending_activation'),
-    (11, 'Personnel 11', NULL, 'Utility',         '09170000011', '["Others", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
-    (12, 'Personnel 12', NULL, 'Utility',         '09170000012', '["Others"]'::jsonb, 'pending_activation'),
-    (13, 'Personnel 13', NULL, 'Utility',         '09170000013', '["Others", "Electrical"]'::jsonb, 'pending_activation')
+    (1,  'MESO', NULL, 'Personnel 01', '09170000001', '["Electrical"]'::jsonb, 'pending_activation'),
+    (2,  'MESO', NULL, 'Personnel 02', '09170000002', '["Electrical", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
+    (3,  'MESO', NULL, 'Personnel 03', '09170000003', '["Electrical"]'::jsonb, 'pending_activation'),
+    (4,  'MESO', NULL, 'Personnel 04', '09170000004', '["Plumbing"]'::jsonb, 'pending_activation'),
+    (5,  'MESO', NULL, 'Personnel 05', '09170000005', '["Plumbing", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
+    (6,  'MESO', NULL, 'Personnel 06', '09170000006', '["Plumbing"]'::jsonb, 'pending_activation'),
+    (7,  'MESO', NULL, 'Personnel 07', '09170000007', '["Repair and Maintenance"]'::jsonb, 'pending_activation'),
+    (8,  'MESO', NULL, 'Personnel 08', '09170000008', '["Repair and Maintenance"]'::jsonb, 'pending_activation'),
+    (9,  'MESO', NULL, 'Personnel 09', '09170000009', '["Repair and Maintenance", "Electrical"]'::jsonb, 'pending_activation'),
+    (10, 'MESO', NULL, 'Personnel 10', '09170000010', '["Repair and Maintenance", "Plumbing"]'::jsonb, 'pending_activation'),
+    (11, 'MESO', NULL, 'Personnel 11', '09170000011', '["Others", "Repair and Maintenance"]'::jsonb, 'pending_activation'),
+    (12, 'MESO', NULL, 'Personnel 12', '09170000012', '["Others"]'::jsonb, 'pending_activation'),
+    (13, 'MESO', NULL, 'Personnel 13', '09170000013', '["Others", "Electrical"]'::jsonb, 'pending_activation')
 ON CONFLICT (phone_number) DO NOTHING;

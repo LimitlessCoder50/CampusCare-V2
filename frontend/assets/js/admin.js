@@ -6,16 +6,26 @@
     formatDate,
     formatDateTime,
     formatTime,
+    parseRequestTypes,
     formatRequestType,
     formatName,
+    formatSpecializations,
     formatDuration,
     sanitizeText,
+    sanitizePhLocalPhone,
+    formatPhFullPhone,
+    isValidPhLocalPhone,
     capitalizeName,
     capitalizeFirst,
     validateRequiredFields,
+    setFieldError,
+    clearFieldError,
+    bindFieldErrorClear,
+    validatePasswordFields,
     createOtpInputGroup,
     evaluatePasswordChecklist,
     createCooldownTimer,
+    createInactivityGuard,
     showToast,
   } = window.CampusCare;
 
@@ -40,6 +50,9 @@
   }
 
   $("triageWarningModal").addEventListener("hidden.bs.modal", () => {
+    if (document.querySelector(".modal.show")) {
+      document.body.classList.add("modal-open");
+    }
     if (typeof onWarningDismiss === "function") {
       const fn = onWarningDismiss;
       onWarningDismiss = null;
@@ -59,6 +72,22 @@
   let forgotResetToken = "";
   let liveEventSource = null;
   let liveRefreshTimer = null;
+
+  const adminInactivityGuard = createInactivityGuard({
+    timeoutMinutes: 90,
+    onRefresh: () =>
+      apiFetch("/api/admin/me").catch((err) => {
+        if (err && err.status === 401) {
+          enterLogin();
+          showToast("Session expired due to inactivity. Please sign in again.", "warning");
+        }
+      }),
+    onTimeout: async () => {
+      await apiFetch("/api/admin/logout", { method: "POST" }).catch(() => {});
+      enterLogin();
+      showToast("Session expired due to 90 minutes of inactivity. Please sign in again.", "warning");
+    },
+  });
 
   // -------------------------------------------------------------------------
   // Shared UI Helpers (KISS & DRY)
@@ -156,22 +185,22 @@
       showToast(`${evt.tracking_code || "Work request"} materials set to ${evt.materials || "updated"}${who}.`, "info");
     }
 
-    // Coalesce burst events cleanly so we never trigger redundant fetches
+    // Coalesce burst events cleanly so we never trigger redundant fetches (passive — never resets 90-min inactivity timer)
     clearTimeout(liveRefreshTimer);
     liveRefreshTimer = setTimeout(() => {
       if (!currentAdmin) return;
       if (evt.type === "personnel_activated") {
-        if (activeSection === "personnel") loadPersonnel();
-        else if (activeSection === "overview") loadOverview();
+        if (activeSection === "personnel") loadPersonnel(true);
+        else if (activeSection === "overview") loadOverview(true);
         return;
       }
       if (activeSection === "overview") {
-        loadOverview();
+        loadOverview(true);
       } else if (activeSection === "requests") {
-        loadRequests();
+        loadRequests(true);
       } else {
         // Keep the sidebar Pending badge live even while on Personnel, Logs, or Profile
-        apiFetch("/api/admin/requests?status=pending")
+        apiFetch("/api/admin/requests?status=pending", { headers: { "X-CC-Passive": "1" } })
           .then((d) => setPendingBadge((d.requests || []).length))
           .catch(() => {});
       }
@@ -192,12 +221,13 @@
 
   window.addEventListener("beforeunload", disconnectLiveEvents);
 
-  function enterConsole(admin) {
+  function enterConsole(admin, timeoutMinutes = 90) {
     currentAdmin = admin;
     $("adminBootLoader").classList.add("d-none");
     $("adminLoginView").classList.add("d-none");
     $("adminConsoleView").classList.remove("d-none");
     $("adminSidebarName").textContent = formatName(admin);
+    adminInactivityGuard.start(timeoutMinutes);
     connectLiveEvents();
 
     const ticketId = new URLSearchParams(window.location.search).get("ticket");
@@ -221,6 +251,7 @@
   }
 
   function enterLogin() {
+    adminInactivityGuard.stop();
     disconnectLiveEvents();
     currentAdmin = null;
     cachedRoster = null;
@@ -229,10 +260,53 @@
     $("adminLoginView").classList.remove("d-none");
   }
 
+  function clearLoginErrors() {
+    clearFieldError($("adminEmail"), $("adminEmailError"));
+    clearFieldError($("adminPassword"), $("adminPasswordError"));
+  }
+
+  function clearProfilePasswordErrors() {
+    clearFieldError($("profileCurrentPassword"), $("profileCurrentPasswordError"));
+    clearFieldError($("profileNewPassword"), $("profileNewPasswordError"));
+    clearFieldError($("profileConfirmPassword"), $("profileConfirmPasswordError"));
+  }
+
+  function clearForgotPasswordErrors() {
+    clearFieldError($("forgotNewPassword"), $("forgotNewPasswordError"));
+    clearFieldError($("forgotConfirmPassword"), $("forgotConfirmPasswordError"));
+  }
+
+  bindFieldErrorClear([
+    [$("adminEmail"), $("adminEmailError")],
+    [$("adminPassword"), $("adminPasswordError")],
+    [$("forgotEmailInput"), $("forgotEmailError")],
+    [$("forgotNewPassword"), $("forgotNewPasswordError")],
+    [$("forgotConfirmPassword"), $("forgotConfirmPasswordError")],
+    [$("profileCurrentPassword"), $("profileCurrentPasswordError")],
+    [$("profileNewPassword"), $("profileNewPasswordError")],
+    [$("profileConfirmPassword"), $("profileConfirmPasswordError")],
+  ]);
+
   $("adminLoginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setAlert("adminLoginError", "");
-    if (!validateRequiredFields([$("adminEmail"), $("adminPassword")])) return;
+    clearLoginErrors();
+
+    const emailVal = $("adminEmail").value.trim();
+    const passVal = $("adminPassword").value;
+    let clientBad = false;
+    if (!emailVal) {
+      setFieldError($("adminEmail"), $("adminEmailError"), "Invalid email address");
+      clientBad = true;
+    }
+    if (!passVal) {
+      setFieldError($("adminPassword"), $("adminPasswordError"), "Invalid password");
+      clientBad = true;
+    }
+    if (clientBad) {
+      (!emailVal ? $("adminEmail") : $("adminPassword")).focus();
+      return;
+    }
+
     const btn = $("adminLoginBtn");
     btn.disabled = true;
     try {
@@ -240,14 +314,22 @@
       const data = await apiFetch("/api/admin/login", {
         method: "POST",
         body: JSON.stringify({
-          email: $("adminEmail").value.trim(),
-          password: $("adminPassword").value,
+          email: emailVal,
+          password: passVal,
         }),
       });
-      enterConsole(data.admin);
+      enterConsole(data.admin, data.session_timeout_minutes);
       showToast("Signed in to MESO Admin Dashboard.", "success");
     } catch (err) {
-      setAlert("adminLoginError", err.message || "Sign in failed.");
+      const detail = err.data && err.data.detail;
+      const fields = detail && Array.isArray(detail.fields) ? detail.fields : ["email", "password"];
+      if (fields.includes("email")) {
+        setFieldError($("adminEmail"), $("adminEmailError"), "Invalid email address");
+      }
+      if (fields.includes("password")) {
+        setFieldError($("adminPassword"), $("adminPasswordError"), "Invalid password");
+      }
+      (fields.includes("email") ? $("adminEmail") : $("adminPassword")).focus();
     } finally {
       btn.disabled = false;
     }
@@ -288,9 +370,10 @@
       .join("");
   }
 
-  async function loadOverview() {
+  async function loadOverview(passive = false) {
     try {
-      const data = await apiFetch("/api/admin/reports/summary");
+      const opts = passive === true ? { headers: { "X-CC-Passive": "1" } } : {};
+      const data = await apiFetch("/api/admin/reports/summary", opts);
       const k = data.kpis;
       $("kpiPending").textContent = k.pending;
       $("kpiInProgress").textContent = k.in_progress;
@@ -318,7 +401,7 @@
           <tr>
             <td class="fw-bold tabular-nums" style="color: var(--evsu-maroon);">${escapeHtml(r.tracking_code)}</td>
             <td><div class="fw-semibold">${escapeHtml(r.requesting_office)}</div><div class="text-muted-cc">${escapeHtml(r.requested_by)}</div></td>
-            <td>${escapeHtml(r.request_type)}</td>
+            <td>${escapeHtml(formatRequestType(r))}</td>
             <td class="tabular-nums">${escapeHtml(formatDuration(r))}</td>
             <td>${statusBadge(r.status)}</td>
             <td class="text-end text-nowrap">
@@ -434,7 +517,7 @@
     }
   }
 
-  async function loadRequests() {
+  async function loadRequests(passive = false) {
     const p = new URLSearchParams();
     const q = $("reqSearchInput").value.trim();
     const st = $("reqStatusFilter").value;
@@ -445,7 +528,8 @@
 
     if (!cachedRequests.length) setTableMsg("requestsTableBody", 7, "Loading work requests...");
     try {
-      const data = await apiFetch(`/api/admin/requests${p.toString() ? `?${p.toString()}` : ""}`);
+      const opts = passive === true ? { headers: { "X-CC-Passive": "1" } } : {};
+      const data = await apiFetch(`/api/admin/requests${p.toString() ? `?${p.toString()}` : ""}`, opts);
       cachedRequests = data.requests || [];
       if (!q && !st && !rt) {
         setPendingBadge(cachedRequests.filter((r) => r.status === "pending").length);
@@ -528,7 +612,7 @@
 
     const assignedMap = Object.fromEntries((req.assigned_personnel || []).map((p) => [p.id, p]));
     const targetTypes = new Set(
-      [req.request_type, req.request_type_other]
+      [...parseRequestTypes(req), ...String(req.request_type_other || "").split(",")]
         .filter(Boolean)
         .map((s) => String(s).trim().toLowerCase())
     );
@@ -556,7 +640,8 @@
         const assigned = assignedMap[p.id];
         const isInactive = p.status === "inactive";
         const isDisabled = isInactive || staffLocked;
-        const meta = [(p.specializations || []).join(", ")];
+        const specText = formatSpecializations(p.specializations).join(", ");
+        const meta = specText ? [specText] : [];
         if (assigned && assigned.is_auto_matched) meta.push("Auto-matched");
         else if (hasMatchingSpec(p)) meta.push("Matching specialization");
         if (p.status === "pending_activation") meta.push("Pending OTP activation");
@@ -596,6 +681,7 @@
     $("btnToggleCompleteBox").classList.toggle("d-none", !(isInProgress || (isOnHold && Boolean(req.dispatched_at))));
     $("btnToggleRejectBox").classList.toggle("d-none", isClosed);
     $("triageMaterials").disabled = isClosed;
+    $("triageAdminNotes").disabled = isClosed;
   }
 
   function syncPersonnelNeededValidity() {
@@ -816,12 +902,11 @@
           <td class="tabular-nums fw-semibold text-muted-cc">#${escapeHtml(p.sort_order)}</td>
           <td class="fw-semibold">${escapeHtml(formatName(p))}</td>
           <td class="tabular-nums">${escapeHtml(p.phone_number)}</td>
-          <td>${escapeHtml((p.specializations || []).join(", "))}</td>
+          <td>${escapeHtml(formatSpecializations(p.specializations).join(", ") || "—")}</td>
           <td>${statusBadge(p.status)}</td>
           <td class="tabular-nums">${p.active_jobs || 0} active / ${p.completed_jobs || 0} done</td>
           <td class="text-end text-nowrap">
             <button type="button" class="btn btn-sm btn-outline-primary me-1 btn-edit-staff" data-id="${escapeHtml(p.id)}">Edit</button>
-            ${p.status === "active" ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-reset-staff" data-id="${escapeHtml(p.id)}">Reset OTP</button>` : ""}
             <button type="button" class="btn btn-sm btn-outline-danger btn-del-staff" data-id="${escapeHtml(p.id)}" title="Delete"><i class="bi bi-trash"></i></button>
           </td>
         </tr>`
@@ -829,14 +914,15 @@
       .join("");
   }
 
-  async function loadPersonnel() {
+  async function loadPersonnel(passive = false) {
     if (cachedRoster && cachedRoster.length) {
       renderPersonnelTable();
     } else {
       setTableMsg("personnelTableBody", 7, "Loading personnel directory...");
     }
     try {
-      const data = await apiFetch("/api/admin/personnel");
+      const opts = passive === true ? { headers: { "X-CC-Passive": "1" } } : {};
+      const data = await apiFetch("/api/admin/personnel", opts);
       cachedRoster = data.personnel || [];
       renderPersonnelTable();
     } catch (err) {
@@ -852,19 +938,6 @@
 
     if (btn.classList.contains("btn-edit-staff")) {
       openPersonnelModal(staff);
-    } else if (btn.classList.contains("btn-reset-staff")) {
-      if (!window.confirm(`Reset ${formatName(staff)} back to Pending Activation?`)) return;
-      const prevStatus = staff.status;
-      staff.status = "pending_activation";
-      renderPersonnelTable();
-      try {
-        const res = await apiFetch(`/api/admin/personnel/${encodeURIComponent(staff.id)}/reset-activation`, { method: "POST" });
-        showToast(res.message, "info");
-      } catch (err) {
-        staff.status = prevStatus;
-        renderPersonnelTable();
-        showToast(err.message, "danger");
-      }
     } else if (btn.classList.contains("btn-del-staff")) {
       const staffName = formatName(staff);
       if (!window.confirm(`Delete ${staffName} from the directory?`)) return;
@@ -895,23 +968,54 @@
     $("pFirstName").value = staff ? staff.first_name || "" : "";
     $("pMiddleName").value = staff ? staff.middle_name || "" : "";
     $("pLastName").value = staff ? staff.last_name || "" : "";
-    $("pPhone").value = staff ? staff.phone_number : "";
+    $("pPhone").value = staff ? sanitizePhLocalPhone(staff.phone_number) : "";
 
     const specs = staff ? staff.specializations || [] : [];
     const standardLower = new Set(STANDARD_SPECS.map((s) => s.toLowerCase()));
     document.querySelectorAll(".p-spec-check").forEach((cb) => {
-      cb.checked = specs.some((s) => s.toLowerCase() === cb.value.toLowerCase());
+      cb.checked = cb.value !== "Others" && specs.some((s) => s.toLowerCase() === cb.value.toLowerCase());
     });
     const customSpecs = specs.filter((s) => !standardLower.has(s.toLowerCase()));
+    if (customSpecs.length) $("specOthers").checked = true;
     $("pCustomSpec").value = customSpecs.join(", ");
+    syncCustomSpecRequired();
 
-    $("pStatusFieldWrap").classList.toggle("d-none", !staff);
-    if (staff) $("pStatus").value = staff.status;
+    const isActivated = Boolean(staff && staff.status !== "pending_activation");
+    $("pStatusFieldWrap").classList.toggle("d-none", !isActivated);
+    if (isActivated) {
+      $("pStatusToggle").checked = staff.status === "active";
+      syncPersonnelStatusToggleUI();
+    }
     personnelModal.show();
   }
 
+  function syncPersonnelStatusToggleUI() {
+    const active = $("pStatusToggle").checked;
+    const badge = $("pStatusBadge");
+    badge.className = `status-pill ${active ? "status-active" : "status-inactive"}`;
+    badge.textContent = active ? "Active" : "Inactive";
+  }
+
+  $("pStatusToggle").addEventListener("change", syncPersonnelStatusToggleUI);
+
+  function syncCustomSpecRequired() {
+    const othersChecked = $("specOthers").checked;
+    $("pCustomSpecWrap").classList.toggle("d-none", !othersChecked);
+    $("pCustomSpec").required = othersChecked;
+    if (!othersChecked) $("pCustomSpec").classList.remove("is-invalid");
+  }
+
+  $("specOthers").addEventListener("change", () => {
+    syncCustomSpecRequired();
+    if ($("specOthers").checked && !$("pCustomSpec").value.trim()) {
+      $("pCustomSpec").focus();
+    }
+  });
   $("pSpecGroup").addEventListener("change", () => $("pSpecGroup").classList.remove("cc-field-invalid"));
-  $("pCustomSpec").addEventListener("input", () => $("pSpecGroup").classList.remove("cc-field-invalid"));
+  $("pCustomSpec").addEventListener("input", () => {
+    $("pSpecGroup").classList.remove("cc-field-invalid");
+    if ($("pCustomSpec").value.trim()) $("pCustomSpec").classList.remove("is-invalid");
+  });
 
   $("openAddPersonnelBtn").addEventListener("click", () => openPersonnelModal(null));
 
@@ -921,12 +1025,17 @@
 
     const requiredOk = validateRequiredFields([$("pFirstName"), $("pLastName"), $("pPhone")]);
 
-    // Merge checked standard checkboxes + typed custom specializations (sanitized & capitalized)
-    const checkedSpecs = Array.from(document.querySelectorAll(".p-spec-check:checked")).map((cb) => cb.value);
-    const customSpecs = $("pCustomSpec")
-      .value.split(",")
-      .map((s) => capitalizeFirst(s))
-      .filter(Boolean);
+    // Merge checked standard checkboxes (excluding the "Others" trigger) + typed custom specializations
+    const othersChecked = $("specOthers").checked;
+    const checkedSpecs = Array.from(document.querySelectorAll(".p-spec-check:checked"))
+      .map((cb) => cb.value)
+      .filter((v) => v.toLowerCase() !== "others");
+    const customSpecs = othersChecked
+      ? $("pCustomSpec")
+          .value.split(",")
+          .map((s) => capitalizeFirst(s))
+          .filter(Boolean)
+      : [];
 
     const seen = new Set();
     const specs = [];
@@ -938,11 +1047,15 @@
       }
     }
 
+    const customSpecMissing = othersChecked && customSpecs.length === 0;
+    $("pCustomSpec").classList.toggle("is-invalid", customSpecMissing);
+
     const specsMissing = specs.length === 0;
     $("pSpecGroup").classList.toggle("cc-field-invalid", specsMissing);
 
-    if (!requiredOk || specsMissing) {
-      if (requiredOk && specsMissing) $("pCustomSpec").focus();
+    if (!requiredOk || specsMissing || customSpecMissing) {
+      if (requiredOk && customSpecMissing) $("pCustomSpec").focus();
+      else if (requiredOk && specsMissing) $("specElectrical").focus();
       return;
     }
 
@@ -950,7 +1063,20 @@
     const firstName = capitalizeName($("pFirstName").value);
     const middleName = capitalizeName($("pMiddleName").value) || null;
     const lastName = capitalizeName($("pLastName").value);
-    const phone = sanitizeText($("pPhone").value);
+    const phoneLocal = sanitizePhLocalPhone($("pPhone").value);
+    $("pPhone").value = phoneLocal;
+    if (!isValidPhLocalPhone(phoneLocal)) {
+      $("pPhone").classList.add("is-invalid");
+      showTriageWarning({
+        title: "Invalid Phone Number",
+        message: "Enter 10 digits starting with 9 after +63 (e.g. +63 9171234567).",
+        actionText: "OK",
+        danger: true,
+        onClose: () => $("pPhone").focus(),
+      });
+      return;
+    }
+    const phone = formatPhFullPhone(phoneLocal);
 
     // Reflect sanitized/capitalized values immediately in inputs
     $("pFirstName").value = firstName;
@@ -964,7 +1090,9 @@
       phone_number: phone,
       specializations: specs,
     };
-    if (editId) payload.status = $("pStatus").value;
+    if (editId && !$("pStatusFieldWrap").classList.contains("d-none")) {
+      payload.status = $("pStatusToggle").checked ? "active" : "inactive";
+    }
 
     const btn = $("savePersonnelBtn");
     btn.disabled = true;
@@ -1019,11 +1147,12 @@
         $("smsLogsTableBody").innerHTML = sms_logs
           .map((l) => {
             const safeMsg = String(l.message_body || "").replace(/(OTP:\s*)\d{6}/g, "$1******");
+            const recipientName = String(l.recipient_name || "Staff").replace(/^Test\s*\((.+)\)$/i, "$1");
             return `
             <tr>
               <td class="tabular-nums text-nowrap">${escapeHtml(formatDateTime(l.created_at))}</td>
               <td class="text-uppercase fw-semibold" style="font-size:0.78rem;">${escapeHtml(l.purpose)}</td>
-              <td><div class="fw-semibold">${escapeHtml(l.recipient_name || "Staff")}</div><div class="text-muted-cc tabular-nums">${escapeHtml(l.recipient_phone)}</div></td>
+              <td><div class="fw-semibold">${escapeHtml(recipientName)}</div><div class="text-muted-cc tabular-nums">${escapeHtml(l.recipient_phone)}</div></td>
               <td class="tabular-nums">${escapeHtml(l.tracking_code || "-")}</td>
               <td>${statusBadge(l.status)}</td>
               <td><div>${escapeHtml(safeMsg)}</div></td>
@@ -1057,11 +1186,29 @@
   // -------------------------------------------------------------------------
   // Section 5: Admin Profile Settings & DRY 6-Box Gmail OTP Verification
   // -------------------------------------------------------------------------
-  const adminOtpGroup = createOtpInputGroup("#adminOtpBoxes");
+  const adminOtpGroup = createOtpInputGroup("#adminOtpBoxes", "#adminOtpError");
   const otpInputs = adminOtpGroup.inputs;
   const resetOtpBoxes = adminOtpGroup.reset;
   const setOtpBoxesLocked = adminOtpGroup.setLocked;
   const getOtpCodeFromBoxes = adminOtpGroup.getCode;
+
+  function hasProfileChanges() {
+    if (!currentAdmin) return false;
+    const first = capitalizeName($("profileFirstName").value);
+    const middle = capitalizeName($("profileMiddleName").value) || "";
+    const last = capitalizeName($("profileLastName").value);
+    const email = sanitizeText($("profileEmail").value).toLowerCase();
+    return (
+      first !== (currentAdmin.first_name || "") ||
+      middle !== (currentAdmin.middle_name || "") ||
+      last !== (currentAdmin.last_name || "") ||
+      email !== (currentAdmin.email || "").toLowerCase()
+    );
+  }
+
+  function syncSaveProfileButton() {
+    $("saveProfileBtn").disabled = !hasProfileChanges();
+  }
 
   function syncChangeEmailButton() {
     if (!currentAdmin) return;
@@ -1072,9 +1219,14 @@
     $("startEmailChangeBtn").disabled = !hasChanged;
   }
 
+  ["profileFirstName", "profileMiddleName", "profileLastName"].forEach((id) => {
+    $(id).addEventListener("input", syncSaveProfileButton);
+  });
+
   $("profileEmail").addEventListener("input", () => {
     emailChangeToken = null;
     syncChangeEmailButton();
+    syncSaveProfileButton();
   });
 
   function loadProfileView() {
@@ -1083,12 +1235,13 @@
     setAlert("profileInfoAlert", "");
     setAlert("profilePasswordAlert", "");
     setAlert("testSmsAlert", "");
+    clearProfilePasswordErrors();
     $("profileFirstName").value = currentAdmin.first_name || "";
     $("profileMiddleName").value = currentAdmin.middle_name || "";
     $("profileLastName").value = currentAdmin.last_name || "";
     $("profileEmail").value = currentAdmin.email || "";
-    $("profileOtpTargetEmail").textContent = currentAdmin.email || "";
     syncChangeEmailButton();
+    syncSaveProfileButton();
   }
 
   // DRY password strength checklist (reuses shared api.js helper)
@@ -1105,6 +1258,7 @@
   $("adminProfileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     setAlert("profileInfoAlert", "");
+    if (!hasProfileChanges()) return;
     if (!validateRequiredFields([$("profileFirstName"), $("profileLastName"), $("profileEmail")])) return;
 
     const firstName = capitalizeName($("profileFirstName").value);
@@ -1125,14 +1279,13 @@
       emailChangeToken = null;
       $("adminSidebarName").textContent = formatName(currentAdmin);
       $("profileEmail").value = currentAdmin.email;
-      $("profileOtpTargetEmail").textContent = currentAdmin.email;
       syncChangeEmailButton();
       setAlert("profileInfoAlert", data.message, "success");
       showToast(data.message, "success");
     } catch (err) {
       if (!handleAuthError(err)) setAlert("profileInfoAlert", err.message || "Unable to update profile.");
     } finally {
-      btn.disabled = false;
+      syncSaveProfileButton();
     }
   });
 
@@ -1190,7 +1343,6 @@
       $("adminOtpModalEmail").textContent = data.email;
       $("confirmAdminOtpBtn").disabled = false;
       resetOtpBoxes(false);
-      setAlert("adminOtpModalAlert", "");
       startAdminOtpCooldown(data.cooldown_seconds || 60);
       if (openModalAfter && !isForgot) adminOtpModal.show();
       setTimeout(() => otpInputs[0] && otpInputs[0].focus(), 200);
@@ -1201,20 +1353,19 @@
         resendBtn.disabled = false;
       }
       if (isForgot && openModalAfter) {
-        $("forgotEmailInput").classList.add("is-invalid");
+        setFieldError($("forgotEmailInput"), $("forgotEmailError"), err.message || "Invalid email address");
         $("forgotEmailInput").focus();
-      } else if (!isEmailChange && !isForgot && /current password/i.test(err.message || "")) {
-        $("profileCurrentPassword").classList.add("is-invalid");
+      } else if (!isEmailChange && !isForgot && openModalAfter && /current password/i.test(err.message || "")) {
+        setFieldError($("profileCurrentPassword"), $("profileCurrentPasswordError"), "Invalid current password");
         $("profileCurrentPassword").focus();
+      } else if (!openModalAfter) {
+        if (isForgot || !handleAuthError(err)) {
+          adminOtpGroup.showError(err.message || "Failed to resend OTP.");
+        }
+      } else {
+        const targetAlert = isEmailChange ? "profileInfoAlert" : "profilePasswordAlert";
+        if (!handleAuthError(err)) setAlert(targetAlert, err.message || "Failed to send OTP.");
       }
-      const targetAlert = openModalAfter
-        ? isForgot
-          ? "forgotEmailAlert"
-          : isEmailChange
-          ? "profileInfoAlert"
-          : "profilePasswordAlert"
-        : "adminOtpModalAlert";
-      if (isForgot || !handleAuthError(err)) setAlert(targetAlert, err.message || "Failed to send OTP.");
     } finally {
       if (isEmailChange) syncChangeEmailButton();
       else triggerBtn.disabled = false;
@@ -1222,12 +1373,12 @@
   }
 
   $("forgotPasswordBtn").addEventListener("click", () => {
-    setAlert("adminLoginError", "");
-    setAlert("forgotEmailAlert", "");
+    clearLoginErrors();
+    clearFieldError($("forgotEmailInput"), $("forgotEmailError"));
+    clearForgotPasswordErrors();
     forgotResetEmail = "";
     forgotResetToken = "";
     const emailInput = $("forgotEmailInput");
-    emailInput.classList.remove("is-invalid");
     emailInput.value = sanitizeText($("adminEmail").value).toLowerCase();
     showOtpModalStep("email");
     adminOtpModal.show();
@@ -1236,12 +1387,12 @@
 
   $("forgotEmailForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setAlert("forgotEmailAlert", "");
     const emailInput = $("forgotEmailInput");
+    clearFieldError(emailInput, $("forgotEmailError"));
     const email = sanitizeText(emailInput.value).toLowerCase();
     emailInput.value = email;
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      emailInput.classList.add("is-invalid");
+      setFieldError(emailInput, $("forgotEmailError"), "Invalid email address");
       emailInput.focus();
       return;
     }
@@ -1258,10 +1409,24 @@
   $("adminPasswordResetForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     setAlert("profilePasswordAlert", "");
-    if (!validateRequiredFields([$("profileCurrentPassword"), $("profileNewPassword"), $("profileConfirmPassword")])) return;
-    if (!updateAdminPasswordChecklist()) {
-      $("profileNewPassword").classList.add("is-invalid");
-      setAlert("profilePasswordAlert", "Please meet all password requirements before requesting an OTP.");
+    clearProfilePasswordErrors();
+
+    const curInput = $("profileCurrentPassword");
+    let firstInvalid = null;
+    if (!curInput.value) {
+      setFieldError(curInput, $("profileCurrentPasswordError"), "Enter your current password");
+      firstInvalid = curInput;
+    }
+    const { allOk, firstInvalid: pwFirstInvalid } = validatePasswordFields(
+      $("profileNewPassword"),
+      $("profileNewPasswordError"),
+      $("profileConfirmPassword"),
+      $("profileConfirmPasswordError"),
+      "adminPw"
+    );
+    if (!firstInvalid) firstInvalid = pwFirstInvalid;
+    if (firstInvalid || !allOk) {
+      if (firstInvalid) firstInvalid.focus();
       return;
     }
     await triggerAdminOtpEmail("password_reset", true);
@@ -1271,12 +1436,11 @@
 
   $("adminOtpConfirmForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setAlert("adminOtpModalAlert", "");
+    adminOtpGroup.clearError();
     const code = getOtpCodeFromBoxes();
     if (code.length !== 6) {
-      otpInputs.forEach((inp) => inp.classList.toggle("is-invalid", !inp.value.trim()));
-      const firstBlank = otpInputs.find((inp) => !inp.value.trim());
-      if (firstBlank) firstBlank.focus();
+      adminOtpGroup.highlightMissing();
+      adminOtpGroup.showError("Enter all 6 digits");
       return;
     }
 
@@ -1291,7 +1455,7 @@
         forgotResetToken = data.reset_token;
         $("forgotResetEmail").textContent = data.email;
         $("forgotNewPasswordForm").reset();
-        setAlert("forgotNewPwAlert", "");
+        clearForgotPasswordErrors();
         updateForgotPasswordChecklist();
         showOtpModalStep("new_password");
         setTimeout(() => $("forgotNewPassword").focus(), 150);
@@ -1318,8 +1482,8 @@
         emailChangeToken = null;
         $("adminSidebarName").textContent = formatName(currentAdmin);
         $("profileEmail").value = currentAdmin.email;
-        $("profileOtpTargetEmail").textContent = currentAdmin.email;
         syncChangeEmailButton();
+        syncSaveProfileButton();
         adminOtpModal.hide();
         setAlert("profileInfoAlert", "Email address updated successfully.", "success");
         showToast("Email address updated successfully.", "success");
@@ -1335,22 +1499,24 @@
         });
         adminOtpModal.hide();
         $("adminPasswordResetForm").reset();
+        clearProfilePasswordErrors();
         updateAdminPasswordChecklist();
         setAlert("profilePasswordAlert", data.message, "success");
         showToast(data.message, "success");
       }
     } catch (err) {
       if (adminOtpPurpose !== "forgot_password" && handleAuthError(err)) return;
-      const msg = err.message || "OTP verification failed.";
-      setAlert("adminOtpModalAlert", msg, "danger");
+      const msg = err.message || "Invalid OTP code";
       const locked = /maximum otp retries|expired|resend/i.test(msg);
       if (locked) {
         setOtpBoxesLocked(true, true);
         adminOtpGroup.markInvalid(false);
+        adminOtpGroup.showError(msg);
         btn.disabled = true;
         startAdminOtpCooldown(0);
       } else {
         adminOtpGroup.markInvalid(true);
+        adminOtpGroup.showError("Invalid OTP code");
         btn.disabled = false;
       }
       return;
@@ -1360,11 +1526,16 @@
 
   $("forgotNewPasswordForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setAlert("forgotNewPwAlert", "");
-    if (!validateRequiredFields([$("forgotNewPassword"), $("forgotConfirmPassword")])) return;
-    if (!updateForgotPasswordChecklist()) {
-      $("forgotNewPassword").classList.add("is-invalid");
-      setAlert("forgotNewPwAlert", "Please meet all password requirements.");
+    clearForgotPasswordErrors();
+    const { allOk, firstInvalid } = validatePasswordFields(
+      $("forgotNewPassword"),
+      $("forgotNewPasswordError"),
+      $("forgotConfirmPassword"),
+      $("forgotConfirmPasswordError"),
+      "forgotPw"
+    );
+    if (!allOk) {
+      if (firstInvalid) firstInvalid.focus();
       return;
     }
     const btn = $("saveForgotPwBtn");
@@ -1380,11 +1551,19 @@
       });
       forgotResetToken = "";
       $("forgotNewPasswordForm").reset();
+      clearForgotPasswordErrors();
       adminOtpModal.hide();
-      enterConsole(data.admin);
+      enterConsole(data.admin, data.session_timeout_minutes);
       showToast(data.message, "success");
     } catch (err) {
-      setAlert("forgotNewPwAlert", err.message || "Unable to reset password.");
+      const msg = err.message || "Unable to reset password.";
+      if (/match/i.test(msg)) {
+        setFieldError($("forgotConfirmPassword"), $("forgotConfirmPasswordError"), "Passwords do not match");
+        $("forgotConfirmPassword").focus();
+      } else {
+        setFieldError($("forgotNewPassword"), $("forgotNewPasswordError"), msg);
+        $("forgotNewPassword").focus();
+      }
     } finally {
       btn.disabled = false;
     }
@@ -1394,6 +1573,14 @@
     e.preventDefault();
     setAlert("testSmsAlert", "");
     if (!validateRequiredFields([$("testSmsPhone")])) return;
+    const smsPhoneLocal = sanitizePhLocalPhone($("testSmsPhone").value);
+    $("testSmsPhone").value = smsPhoneLocal;
+    if (!isValidPhLocalPhone(smsPhoneLocal)) {
+      $("testSmsPhone").classList.add("is-invalid");
+      $("testSmsPhone").focus();
+      setAlert("testSmsAlert", "Enter 10 digits starting with 9 after +63.", "danger");
+      return;
+    }
 
     const btn = $("sendTestSmsBtn");
     const origHtml = btn.innerHTML;
@@ -1404,7 +1591,7 @@
       const data = await apiFetch("/api/admin/sms/test", {
         method: "POST",
         body: JSON.stringify({
-          phone_number: sanitizeText($("testSmsPhone").value),
+          phone_number: formatPhFullPhone(smsPhoneLocal),
           message: msg || null,
         }),
       });
@@ -1425,7 +1612,7 @@
   (async function init() {
     try {
       const data = await apiFetch("/api/admin/me");
-      enterConsole(data.admin);
+      enterConsole(data.admin, data.session_timeout_minutes);
     } catch {
       enterLogin();
     }

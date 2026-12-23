@@ -225,7 +225,24 @@ def clear_auth_cookie(response: Response, cookie_name: str) -> None:
     )
 
 
-def get_current_admin(request: Request) -> dict[str, Any]:
+def _refresh_sliding_session(
+    request: Request,
+    response: Response,
+    cookie_name: str,
+    subject_id: str,
+    role: str,
+) -> None:
+    """
+    Extends the HttpOnly JWT cookie by JWT_EXPIRE_MINUTES (90 min) on active user requests.
+    Passive background requests (SSE stream or X-CC-Passive: 1) never reset the inactivity timer.
+    """
+    if request.headers.get("x-cc-passive") == "1" or request.url.path.endswith("/events"):
+        return
+    fresh_token = create_jwt_token(subject_id=subject_id, role=role)
+    set_auth_cookie(response, cookie_name, fresh_token)
+
+
+def get_current_admin(request: Request, response: Response) -> dict[str, Any]:
     token = request.cookies.get(ADMIN_COOKIE_NAME)
     if not token:
         raise HTTPException(
@@ -243,6 +260,7 @@ def get_current_admin(request: Request) -> dict[str, Any]:
     cached = _auth_cache.get(("meso_admin", admin_id))
     now_mono = time.monotonic()
     if cached and cached[0] > now_mono:
+        _refresh_sliding_session(request, response, ADMIN_COOKIE_NAME, admin_id, "meso_admin")
         return dict(cached[1])
 
     with get_db(readonly=True) as db:
@@ -263,10 +281,11 @@ def get_current_admin(request: Request) -> dict[str, Any]:
     admin["is_active"] = True
     admin["display_name"] = format_person_name(admin.get("first_name"), admin.get("middle_name"), admin.get("last_name"))
     _auth_cache[("meso_admin", admin_id)] = (now_mono + _AUTH_CACHE_TTL_SECONDS, dict(admin))
+    _refresh_sliding_session(request, response, ADMIN_COOKIE_NAME, admin_id, "meso_admin")
     return admin
 
 
-def get_current_personnel(request: Request) -> dict[str, Any]:
+def get_current_personnel(request: Request, response: Response) -> dict[str, Any]:
     token = request.cookies.get(PERSONNEL_COOKIE_NAME)
     if not token:
         raise HTTPException(
@@ -284,6 +303,7 @@ def get_current_personnel(request: Request) -> dict[str, Any]:
     cached = _auth_cache.get(("personnel", personnel_id))
     now_mono = time.monotonic()
     if cached and cached[0] > now_mono:
+        _refresh_sliding_session(request, response, PERSONNEL_COOKIE_NAME, personnel_id, "personnel")
         return dict(cached[1])
 
     with get_db(readonly=True) as db:
@@ -304,4 +324,5 @@ def get_current_personnel(request: Request) -> dict[str, Any]:
     person["specializations"] = parse_json_list(person.get("specializations"))
     person["display_name"] = format_person_name(person.get("first_name"), person.get("middle_name"), person.get("last_name"))
     _auth_cache[("personnel", personnel_id)] = (now_mono + _AUTH_CACHE_TTL_SECONDS, dict(person))
+    _refresh_sliding_session(request, response, PERSONNEL_COOKIE_NAME, personnel_id, "personnel")
     return person

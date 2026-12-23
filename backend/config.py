@@ -47,7 +47,7 @@ class Settings:
         "dev-campuscare-v2-evsu-oc-meso-change-me-in-production-9f8e7d6c",
     ).strip()
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256").strip()
-    JWT_EXPIRE_MINUTES: int = _env_int("JWT_EXPIRE_MINUTES", 720)
+    JWT_EXPIRE_MINUTES: int = _env_int("JWT_EXPIRE_MINUTES", 90)
     COOKIE_SECURE: bool = _env_bool(
         "COOKIE_SECURE",
         default=(APP_ENV == "production" or APP_BASE_URL.startswith("https://")),

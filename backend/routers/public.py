@@ -19,6 +19,7 @@ from backend.services.workflow import (
     find_auto_matched_personnel,
     format_work_request_row,
     generate_next_tracking_code,
+    parse_request_types,
 )
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
@@ -53,7 +54,7 @@ async def submit_work_request(
     requesting_office: str = Form(...),
     requester_first_name: str = Form(...),
     requester_last_name: str = Form(...),
-    request_type: str = Form(...),
+    request_type: list[str] = Form(...),
     location: str = Form(...),
     description_of_work: str = Form(...),
     date_start: str = Form(...),
@@ -75,8 +76,25 @@ async def submit_work_request(
     req_first = capitalize_name(requester_first_name)
     req_middle = capitalize_name(requester_middle_name) if (requester_middle_name or "").strip() else None
     req_last = capitalize_name(requester_last_name)
-    type_clean = sanitize_single_line(request_type)
-    other_clean = sanitize_specialization(request_type_other) if (request_type_other or "").strip() else None
+    valid_types_lower = {t.lower() for t in VALID_REQUEST_TYPES}
+    raw_type_tokens: list[str] = []
+    for entry in request_type:
+        for part in str(entry or "").split(","):
+            tok = sanitize_single_line(part)
+            if tok:
+                raw_type_tokens.append(tok)
+    if any(tok.lower() not in valid_types_lower for tok in raw_type_tokens):
+        raise HTTPException(status_code=422, detail="Select valid Type(s) of Request.")
+    selected_types = parse_request_types(raw_type_tokens)
+    has_others = "Others" in selected_types
+    other_parts: list[str] = []
+    if (request_type_other or "").strip():
+        for part in str(request_type_other).split(","):
+            cleaned_part = sanitize_specialization(part)
+            if cleaned_part:
+                other_parts.append(cleaned_part)
+    other_clean = ", ".join(other_parts) if other_parts else None
+    type_clean = ", ".join(selected_types)
     location_clean = sanitize_single_line(location)
     if location_clean:
         location_clean = location_clean[0].upper() + location_clean[1:]
@@ -88,11 +106,11 @@ async def submit_work_request(
         raise HTTPException(status_code=422, detail="Requester First Name is required.")
     if len(req_last) < 1:
         raise HTTPException(status_code=422, detail="Requester Last Name is required.")
-    if type_clean not in VALID_REQUEST_TYPES:
-        raise HTTPException(status_code=422, detail="Select a valid Type of Request.")
-    if type_clean == "Others" and not other_clean:
+    if not selected_types:
+        raise HTTPException(status_code=422, detail="Select at least one Type of Request.")
+    if has_others and not other_clean:
         raise HTTPException(status_code=422, detail="Please specify the Type of Request when 'Others' is selected.")
-    if type_clean != "Others":
+    if not has_others:
         other_clean = None
     if len(location_clean) < 2:
         raise HTTPException(status_code=422, detail="Location is required.")

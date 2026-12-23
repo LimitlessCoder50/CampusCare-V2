@@ -10,6 +10,7 @@ from backend.config import (
     OTP_EXPIRE_SECONDS,
     OTP_MAX_ATTEMPTS,
     OTP_RESEND_COOLDOWN_SECONDS,
+    settings,
 )
 from backend.database import format_person_name, get_db, parse_json_list, utc_now, utc_now_iso
 from backend.schemas import (
@@ -262,7 +263,11 @@ def _complete_personnel_password_save(
     if expected_status == "pending_activation":
         publish_admin_event("personnel_activated", personnel_name=profile["display_name"])
 
-    return {"message": success_message, "personnel": profile}
+    return {
+        "message": success_message,
+        "personnel": profile,
+        "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -369,37 +374,54 @@ def personnel_forgot_password_reset(
 @router.post("/login")
 def personnel_login(payload: PersonnelLoginRequest, response: Response) -> dict[str, Any]:
     with get_db(readonly=True) as db:
-        person = db.fetch_one(
+        all_personnel = db.fetch_all(
             """
             SELECT id, sort_order, first_name, middle_name, last_name, phone_number, specializations, status, password_hash, activated_at
             FROM maintenance_personnel
-            WHERE phone_number = %s
-            """,
-            (payload.phone_number,),
+            """
         )
 
-    if not person:
+    person = next((p for p in all_personnel if p.get("phone_number") == payload.phone_number), None)
+    if person:
+        if person["status"] == "pending_activation":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "message": "Account pending activation. Click Activate Account below.",
+                    "fields": ["phone"],
+                },
+            )
+        if person["status"] != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "message": "This account is inactive. Contact MESO Admin.",
+                    "fields": ["phone"],
+                },
+            )
+        if verify_password(payload.password, person.get("password_hash")):
+            return {
+                "personnel": _issue_personnel_session(person, response),
+                "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+            }
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid phone number or password.",
-        )
-    if person["status"] == "pending_activation":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account is pending activation. Click 'Activate Account' to verify your phone via OTP.",
-        )
-    if person["status"] != "active":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account is inactive. Please contact MESO Admin.",
-        )
-    if not verify_password(payload.password, person.get("password_hash")):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid phone number or password.",
+            detail={"message": "Invalid password.", "fields": ["password"]},
         )
 
-    return {"personnel": _issue_personnel_session(person, response)}
+    password_matches_any = any(
+        p.get("status") == "active" and verify_password(payload.password, p.get("password_hash"))
+        for p in all_personnel
+    )
+    if password_matches_any:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"message": "Invalid phone number.", "fields": ["phone"]},
+        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"message": "Invalid phone number and password.", "fields": ["phone", "password"]},
+    )
 
 
 @router.post("/logout")
@@ -411,7 +433,10 @@ def personnel_logout(response: Response) -> dict[str, str]:
 @router.get("/me")
 def personnel_me(person: dict[str, Any] = Depends(get_current_personnel)) -> dict[str, Any]:
     """Returns profile with read-only specializations (never editable by personnel)."""
-    return {"personnel": person}
+    return {
+        "personnel": person,
+        "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+    }
 
 
 # -----------------------------------------------------------------------------

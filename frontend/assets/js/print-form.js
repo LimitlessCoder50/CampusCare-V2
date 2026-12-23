@@ -1,5 +1,5 @@
 (function () {
-  const { apiFetch, escapeHtml, statusLabel, formatDate, formatDateTime, formatTime, formatName } = window.CampusCare;
+  const { apiFetch, escapeHtml, statusLabel, formatDate, formatDateTime, formatTime, formatName, parseRequestTypes } = window.CampusCare;
 
   const loadingEl = document.getElementById("printLoading");
   const errorEl = document.getElementById("printError");
@@ -13,8 +13,17 @@
   });
 
   function setCheckboxGroup(selector, attrName, activeValue) {
+    const activeSet = new Set(
+      activeValue instanceof Set
+        ? activeValue
+        : Array.isArray(activeValue)
+        ? activeValue
+        : activeValue
+        ? [activeValue]
+        : []
+    );
     document.querySelectorAll(selector).forEach((box) => {
-      const match = box.getAttribute(attrName) === activeValue;
+      const match = activeSet.has(box.getAttribute(attrName));
       box.classList.toggle("is-checked", match);
       box.textContent = match ? "✓" : "";
     });
@@ -45,8 +54,9 @@
 
       document.getElementById("pfOffice").textContent = req.requesting_office;
       document.getElementById("pfRequestedBy").textContent = req.requested_by;
-      setCheckboxGroup("#pfTypeRow .cb-box", "data-type", req.request_type);
-      document.getElementById("pfTypeOther").textContent = req.request_type === "Others" ? req.request_type_other || "" : "";
+      const selectedTypes = parseRequestTypes(req);
+      setCheckboxGroup("#pfTypeRow .cb-box", "data-type", selectedTypes);
+      document.getElementById("pfTypeOther").textContent = selectedTypes.includes("Others") ? req.request_type_other || "" : "";
 
       document.getElementById("pfLocation").textContent = req.location;
       document.getElementById("pfDescription").textContent = req.description_of_work;

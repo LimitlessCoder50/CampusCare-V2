@@ -8,38 +8,68 @@
     formatTime,
     formatRequestType,
     formatName,
+    formatSpecializations,
+    sanitizePhLocalPhone,
+    formatPhFullPhone,
+    isValidPhLocalPhone,
+    setFieldError,
+    clearFieldError,
+    bindFieldErrorClear,
+    validatePasswordFields,
     createOtpInputGroup,
     evaluatePasswordChecklist,
     createCooldownTimer,
+    createInactivityGuard,
     showToast,
   } = window.CampusCare;
 
   const bootLoader = document.getElementById("personnelBootLoader");
   const authView = document.getElementById("personnelAuthView");
+  const authHeading = document.getElementById("personnelAuthHeading");
+  const dashboardShell = document.getElementById("personnelDashboardShell");
   const dashboardView = document.getElementById("personnelDashboardView");
   const logoutBtn = document.getElementById("personnelLogoutBtn");
   const jobsSectionHeading = document.getElementById("jobsSectionHeading");
-  const authAlert = document.getElementById("authAlert");
 
-  // Tabs
-  const tabLoginBtn = document.getElementById("tabLoginBtn");
-  const tabActivateBtn = document.getElementById("tabActivateBtn");
   const loginForm = document.getElementById("personnelLoginForm");
+  const loginPhoneInput = document.getElementById("loginPhone");
+  const loginPhoneError = document.getElementById("loginPhoneError");
+  const loginPasswordInput = document.getElementById("loginPassword");
+  const loginPasswordError = document.getElementById("loginPasswordError");
   const activateWizard = document.getElementById("activateWizard");
-  const switchToActivateLink = document.getElementById("switchToActivateLink");
 
   // Activation steps
   const step1Form = document.getElementById("activateStep1Form");
   const step2Form = document.getElementById("activateStep2Form");
   const step3Form = document.getElementById("activateStep3Form");
   const actPhoneInput = document.getElementById("actPhone");
-  const otpGroup = createOtpInputGroup("#personnelOtpBoxes");
+  const actPhoneError = document.getElementById("actPhoneError");
+  const otpGroup = createOtpInputGroup("#personnelOtpBoxes", "#personnelOtpError");
   const verifyOtpBtn = document.getElementById("verifyOtpBtn");
   const actOtpExpiryLabel = document.getElementById("actOtpExpiryLabel");
   const resendOtpBtn = document.getElementById("resendOtpBtn");
   const changePhoneBtn = document.getElementById("changePhoneBtn");
   const actNewPassword = document.getElementById("actNewPassword");
+  const actNewPasswordError = document.getElementById("actNewPasswordError");
   const actConfirmPassword = document.getElementById("actConfirmPassword");
+  const actConfirmPasswordError = document.getElementById("actConfirmPasswordError");
+
+  bindFieldErrorClear([
+    [loginPhoneInput, loginPhoneError],
+    [loginPasswordInput, loginPasswordError],
+    [actPhoneInput, actPhoneError],
+    [actNewPassword, actNewPasswordError],
+    [actConfirmPassword, actConfirmPasswordError],
+  ]);
+
+  function clearAllAuthFieldErrors() {
+    clearFieldError(loginPhoneInput, loginPhoneError);
+    clearFieldError(loginPasswordInput, loginPasswordError);
+    clearFieldError(actPhoneInput, actPhoneError);
+    otpGroup.clearError();
+    clearFieldError(actNewPassword, actNewPasswordError);
+    clearFieldError(actConfirmPassword, actConfirmPasswordError);
+  }
 
   // Dashboard
   const jobsListContainer = document.getElementById("jobsListContainer");
@@ -56,45 +86,42 @@
   let expiryTimer = null;
   let expiryRemaining = 0;
 
-  function showAuthAlert(msg, type = "danger") {
-    authAlert.className = `alert alert-${type} mb-3`;
-    authAlert.textContent = msg;
-  }
-
-  function clearAuthAlert() {
-    authAlert.className = "alert d-none mb-3";
-    authAlert.textContent = "";
-  }
+  const personnelInactivityGuard = createInactivityGuard({
+    timeoutMinutes: 90,
+    onRefresh: () =>
+      apiFetch("/api/personnel/me").catch((err) => {
+        if (err && err.status === 401) {
+          enterAuth();
+          showToast("Session expired due to inactivity. Please sign in again.", "warning");
+        }
+      }),
+    onTimeout: async () => {
+      await apiFetch("/api/personnel/logout", { method: "POST" }).catch(() => {});
+      enterAuth();
+      showToast("Session expired due to 90 minutes of inactivity. Please sign in again.", "warning");
+    },
+  });
 
   function setAuthMode(mode) {
-    clearAuthAlert();
+    clearAllAuthFieldErrors();
     stopOtpExpiryTimer();
     const isLogin = mode === "login";
     const isForgot = mode === "forgot";
     wizardMode = isForgot ? "forgot" : "activate";
 
-    tabLoginBtn.classList.toggle("active", isLogin || isForgot);
-    tabActivateBtn.classList.toggle("active", mode === "activate");
     loginForm.classList.toggle("d-none", !isLogin);
     activateWizard.classList.toggle("d-none", isLogin);
 
-    if (!isLogin) {
-      document.getElementById("wizardStep1Title").textContent = isForgot
-        ? "Forgot Password"
-        : "Step 1: Verify your mobile number";
-      document.getElementById("wizardStep1Desc").textContent = isForgot
-        ? "Enter your registered phone number. We will check your account and send a 6-digit OTP via SMS (valid for 5 minutes)."
-        : "Enter the phone number registered by MESO Admin. We will send a 6-digit OTP via SMS (valid for 5 minutes).";
-      document.getElementById("wizardStep3Title").textContent = isForgot
-        ? "Step 3: Create a new password"
-        : "Step 3: Create your password";
+    if (isLogin) {
+      authHeading.textContent = "Welcome Back";
+    } else {
+      authHeading.textContent = isForgot ? "Forgot Password" : "Activate Account";
       document.getElementById("wizardStep3Prefix").textContent = isForgot
-        ? "Resetting password for"
-        : "Activating account for";
+        ? "Reset password:"
+        : "Account:";
       document.getElementById("setPasswordBtn").textContent = isForgot
         ? "Save New Password & Sign In"
-        : "Set Password & Enter Dashboard";
-      document.getElementById("wizardBackToLoginWrap").classList.toggle("d-none", !isForgot);
+        : "Set Password & Sign In";
     }
   }
 
@@ -102,6 +129,13 @@
     step1Form.classList.toggle("d-none", stepNum !== 1);
     step2Form.classList.toggle("d-none", stepNum !== 2);
     step3Form.classList.toggle("d-none", stepNum !== 3);
+    if (stepNum === 1) {
+      authHeading.textContent = wizardMode === "forgot" ? "Forgot Password" : "Activate Account";
+    } else if (stepNum === 2) {
+      authHeading.textContent = "Verify Code";
+    } else if (stepNum === 3) {
+      authHeading.textContent = wizardMode === "forgot" ? "Set New Password" : "Create Password";
+    }
   }
 
   const resendCooldownCtrl = createCooldownTimer(resendOtpBtn, "Resend OTP");
@@ -119,13 +153,14 @@
     expiryRemaining = Math.max(0, Number(seconds) || 300);
     const render = () => {
       if (expiryRemaining <= 0) {
-        actOtpExpiryLabel.textContent = "OTP expired. Please resend a new code.";
+        actOtpExpiryLabel.textContent = "Expired";
         actOtpExpiryLabel.classList.add("text-danger");
         actOtpExpiryLabel.classList.remove("text-muted-cc");
-        otpGroup.setLocked(true);
+        otpGroup.setLocked(true, true);
+        otpGroup.markInvalid(false);
+        otpGroup.showError("OTP expired. Please resend a new code.");
         verifyOtpBtn.disabled = true;
         startResendCooldown(0);
-        showAuthAlert("OTP has expired (5-minute limit). Please resend a new verification code.", "danger");
         stopOtpExpiryTimer();
         return;
       }
@@ -142,22 +177,18 @@
     }, 1000);
   }
 
-  tabLoginBtn.addEventListener("click", () => setAuthMode("login"));
-  tabActivateBtn.addEventListener("click", () => {
+  document.getElementById("openActivateBtn").addEventListener("click", () => {
     setAuthMode("activate");
     actPhoneInput.classList.remove("is-invalid");
-    showActivateStep(1);
-  });
-  switchToActivateLink.addEventListener("click", () => {
-    setAuthMode("activate");
-    actPhoneInput.classList.remove("is-invalid");
+    const prefill = sanitizePhLocalPhone(loginPhoneInput.value);
+    if (prefill) actPhoneInput.value = prefill;
     showActivateStep(1);
     actPhoneInput.focus();
   });
   document.getElementById("personnelForgotPasswordBtn").addEventListener("click", () => {
     setAuthMode("forgot");
     actPhoneInput.classList.remove("is-invalid");
-    const prefill = document.getElementById("loginPhone").value.trim();
+    const prefill = sanitizePhLocalPhone(loginPhoneInput.value);
     if (prefill) actPhoneInput.value = prefill;
     showActivateStep(1);
     actPhoneInput.focus();
@@ -176,21 +207,52 @@
   // Sign In
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    clearAuthAlert();
+    clearFieldError(loginPhoneInput, loginPhoneError);
+    clearFieldError(loginPasswordInput, loginPasswordError);
+
+    const phoneLocal = sanitizePhLocalPhone(loginPhoneInput.value);
+    loginPhoneInput.value = phoneLocal;
+    const passVal = loginPasswordInput.value;
+    let clientBad = false;
+    if (!phoneLocal) {
+      setFieldError(loginPhoneInput, loginPhoneError, "Invalid phone number");
+      clientBad = true;
+    }
+    if (!passVal) {
+      setFieldError(loginPasswordInput, loginPasswordError, "Invalid password");
+      clientBad = true;
+    }
+    if (clientBad) {
+      (!phoneLocal ? loginPhoneInput : loginPasswordInput).focus();
+      return;
+    }
+
     const btn = document.getElementById("loginSubmitBtn");
     btn.disabled = true;
     try {
       const data = await apiFetch("/api/personnel/login", {
         method: "POST",
         body: JSON.stringify({
-          phone_number: document.getElementById("loginPhone").value.trim(),
-          password: document.getElementById("loginPassword").value,
+          phone_number: formatPhFullPhone(phoneLocal),
+          password: passVal,
         }),
       });
-      enterDashboard(data.personnel);
+      enterDashboard(data.personnel, data.session_timeout_minutes);
       showToast(`Signed in as ${formatName(data.personnel)}.`, "success");
     } catch (err) {
-      showAuthAlert(err.message || "Sign-in failed.");
+      const detail = err.data && err.data.detail;
+      const fields = detail && Array.isArray(detail.fields) ? detail.fields : ["phone", "password"];
+      if (fields.includes("phone")) {
+        setFieldError(
+          loginPhoneInput,
+          loginPhoneError,
+          err.status === 403 ? err.message : "Invalid phone number"
+        );
+      }
+      if (fields.includes("password")) {
+        setFieldError(loginPasswordInput, loginPasswordError, "Invalid password");
+      }
+      (fields.includes("phone") ? loginPhoneInput : loginPasswordInput).focus();
     } finally {
       btn.disabled = false;
     }
@@ -198,14 +260,19 @@
 
   // Step 1: Request OTP (Shared by Account Activation & Forgot Password)
   async function requestOtp(phone) {
-    clearAuthAlert();
-    const cleanPhone = String(phone || "").trim();
-    if (!cleanPhone) {
-      actPhoneInput.classList.add("is-invalid");
-      actPhoneInput.focus();
+    clearFieldError(actPhoneInput, actPhoneError);
+    otpGroup.clearError();
+    const localDigits = sanitizePhLocalPhone(phone);
+    if (!isValidPhLocalPhone(localDigits)) {
+      if (!step1Form.classList.contains("d-none")) {
+        actPhoneInput.value = localDigits;
+        setFieldError(actPhoneInput, actPhoneError, "Enter 10 digits starting with 9");
+        actPhoneInput.focus();
+      }
       return;
     }
-    actPhoneInput.classList.remove("is-invalid");
+    if (!step1Form.classList.contains("d-none")) actPhoneInput.value = localDigits;
+    const fullPhone = formatPhFullPhone(localDigits);
     const endpoint =
       wizardMode === "forgot"
         ? "/api/personnel/forgot-password/request-otp"
@@ -217,7 +284,7 @@
     try {
       const data = await apiFetch(endpoint, {
         method: "POST",
-        body: JSON.stringify({ phone_number: cleanPhone }),
+        body: JSON.stringify({ phone_number: fullPhone }),
       });
       activationPhone = data.phone_number;
       document.getElementById("actOtpTargetPhone").textContent = activationPhone;
@@ -233,10 +300,11 @@
         resendOtpBtn.disabled = false;
       }
       if (!step1Form.classList.contains("d-none")) {
-        actPhoneInput.classList.add("is-invalid");
+        setFieldError(actPhoneInput, actPhoneError, err.message || "Invalid phone number");
         actPhoneInput.focus();
+      } else {
+        otpGroup.showError(err.message || "Could not resend OTP.");
       }
-      showAuthAlert(err.message || "Could not send OTP.");
     } finally {
       btn.disabled = false;
     }
@@ -252,7 +320,7 @@
   });
 
   changePhoneBtn.addEventListener("click", () => {
-    clearAuthAlert();
+    otpGroup.clearError();
     stopOtpExpiryTimer();
     showActivateStep(1);
     actPhoneInput.focus();
@@ -261,10 +329,11 @@
   // Step 2: Verify OTP (6 Separate Boxes, Max 3 Retries, 5-Min Expiry)
   step2Form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    clearAuthAlert();
+    otpGroup.clearError();
     const code = otpGroup.getCode();
     if (code.length !== 6) {
       otpGroup.highlightMissing();
+      otpGroup.showError("Enter all 6 digits");
       return;
     }
 
@@ -287,23 +356,24 @@
       document.getElementById("actStaffName").textContent = formatName(data.personnel);
       actNewPassword.value = "";
       actConfirmPassword.value = "";
-      actNewPassword.classList.remove("is-invalid");
-      actConfirmPassword.classList.remove("is-invalid");
+      clearFieldError(actNewPassword, actNewPasswordError);
+      clearFieldError(actConfirmPassword, actConfirmPasswordError);
       evaluatePasswordState();
       showActivateStep(3);
       actNewPassword.focus();
     } catch (err) {
-      const msg = err.message || "OTP verification failed.";
-      showAuthAlert(msg, "danger");
+      const msg = err.message || "Invalid OTP code";
       const locked = /maximum otp retries|maximum otp verification|expired|resend/i.test(msg);
       if (locked) {
         otpGroup.setLocked(true, true);
         otpGroup.markInvalid(false);
+        otpGroup.showError(msg);
         verifyOtpBtn.disabled = true;
         startResendCooldown(0);
         if (/expired/i.test(msg)) stopOtpExpiryTimer();
       } else {
         otpGroup.markInvalid(true);
+        otpGroup.showError("Invalid OTP code");
         verifyOtpBtn.disabled = false;
       }
       return;
@@ -314,12 +384,18 @@
   // Step 3: Set Password & Auto-Login (Shared by Activation & Forgot Password)
   step3Form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    clearAuthAlert();
-    const { allOk, pwValid, matchOk } = evaluatePasswordState();
-    actNewPassword.classList.toggle("is-invalid", !pwValid);
-    actConfirmPassword.classList.toggle("is-invalid", !matchOk);
+    clearFieldError(actNewPassword, actNewPasswordError);
+    clearFieldError(actConfirmPassword, actConfirmPasswordError);
+
+    const { allOk, firstInvalid } = validatePasswordFields(
+      actNewPassword,
+      actNewPasswordError,
+      actConfirmPassword,
+      actConfirmPasswordError,
+      "rule"
+    );
     if (!allOk) {
-      (!pwValid ? actNewPassword : actConfirmPassword).focus();
+      if (firstInvalid) firstInvalid.focus();
       return;
     }
     const endpoint =
@@ -339,13 +415,20 @@
         }),
       });
       activationToken = "";
-      enterDashboard(data.personnel);
+      enterDashboard(data.personnel, data.session_timeout_minutes);
       showToast(
         data.message || (wizardMode === "forgot" ? "Password updated! Signed in." : "Account activated! Welcome to CampusCare V2."),
         "success"
       );
     } catch (err) {
-      showAuthAlert(err.message || "Unable to save password.");
+      const msg = err.message || "Unable to save password.";
+      if (/match/i.test(msg)) {
+        setFieldError(actConfirmPassword, actConfirmPasswordError, "Passwords do not match");
+        actConfirmPassword.focus();
+      } else {
+        setFieldError(actNewPassword, actNewPasswordError, msg);
+        actNewPassword.focus();
+      }
     } finally {
       btn.disabled = false;
     }
@@ -372,18 +455,19 @@
   }
 
   // Authenticated Dashboard Rendering
-  function enterDashboard(personnel) {
+  function enterDashboard(personnel, timeoutMinutes = 90) {
     currentStaff = personnel;
     bootLoader.classList.add("d-none");
     authView.classList.add("d-none");
+    dashboardShell.classList.remove("d-none");
     dashboardView.classList.remove("d-none");
     logoutBtn.classList.remove("d-none");
+    personnelInactivityGuard.start(timeoutMinutes);
 
     document.getElementById("staffFullName").textContent = formatName(personnel);
     document.getElementById("staffPhone").textContent = personnel.phone_number;
-    const specs = Array.isArray(personnel.specializations) && personnel.specializations.length
-      ? personnel.specializations
-      : ["General Maintenance"];
+    const filteredSpecs = formatSpecializations(personnel.specializations);
+    const specs = filteredSpecs.length ? filteredSpecs : ["General Maintenance"];
     document.getElementById("staffSpecializations").innerHTML = specs
       .map((s) => `<span class="personnel-skill-pill">${escapeHtml(s)}</span>`)
       .join("");
@@ -396,8 +480,10 @@
   }
 
   function enterAuth() {
+    personnelInactivityGuard.stop();
     currentStaff = null;
     bootLoader.classList.add("d-none");
+    dashboardShell.classList.add("d-none");
     dashboardView.classList.add("d-none");
     logoutBtn.classList.add("d-none");
     authView.classList.remove("d-none");
@@ -418,27 +504,14 @@
       if (!data.jobs.length) {
         const emptyInfo =
           activeJobTab === "in_progress"
-            ? {
-                icon: "bi-check-circle",
-                title: "No active jobs right now",
-                sub: "You are all caught up. Tap Refresh List anytime to check for new work.",
-              }
+            ? { icon: "bi-check-circle", title: "No active jobs" }
             : activeJobTab === "on_hold"
-            ? {
-                icon: "bi-pause-circle",
-                title: "No jobs on hold",
-                sub: "None of your assigned jobs are paused right now.",
-              }
-            : {
-                icon: "bi-clipboard-check",
-                title: "No completed jobs yet",
-                sub: "Jobs you mark as done will appear here.",
-              };
+            ? { icon: "bi-pause-circle", title: "No jobs on hold" }
+            : { icon: "bi-clipboard-check", title: "No completed jobs" };
         jobsListContainer.innerHTML = `
           <div class="cc-panel p-4 p-md-5 text-center">
             <i class="bi ${emptyInfo.icon} fs-1" style="color: var(--evsu-maroon); opacity: 0.75;"></i>
             <div class="mt-2 fw-bold fs-5">${escapeHtml(emptyInfo.title)}</div>
-            <p class="text-muted-cc mb-0 mt-1">${escapeHtml(emptyInfo.sub)}</p>
           </div>
         `;
         return;
@@ -693,7 +766,7 @@
   (async function checkSession() {
     try {
       const data = await apiFetch("/api/personnel/me");
-      enterDashboard(data.personnel);
+      enterDashboard(data.personnel, data.session_timeout_minutes);
     } catch {
       enterAuth();
     }

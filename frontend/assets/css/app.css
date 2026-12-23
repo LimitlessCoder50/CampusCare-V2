@@ -209,6 +209,11 @@ h3, .subsection-heading {
 
 /* Buttons */
 .btn-primary {
+  --bs-btn-disabled-bg: var(--evsu-maroon);
+  --bs-btn-disabled-border-color: var(--evsu-maroon);
+  --bs-btn-disabled-color: #FFFFFF;
+  --bs-btn-active-bg: var(--evsu-maroon-dark);
+  --bs-btn-active-border-color: var(--evsu-maroon-dark);
   background-color: var(--evsu-maroon);
   border-color: var(--evsu-maroon);
   font-weight: 600;
@@ -224,6 +229,14 @@ h3, .subsection-heading {
   border-color: var(--evsu-maroon-dark);
 }
 
+.btn-primary:disabled,
+.btn-primary.disabled {
+  background-color: var(--evsu-maroon);
+  border-color: var(--evsu-maroon);
+  color: #FFFFFF;
+  opacity: 0.65;
+}
+
 .btn-outline-primary {
   color: var(--evsu-maroon);
   border-color: var(--evsu-maroon-border);
@@ -237,6 +250,14 @@ h3, .subsection-heading {
   background-color: var(--evsu-maroon);
   border-color: var(--evsu-maroon);
   color: #FFFFFF;
+}
+
+.btn-outline-primary:disabled,
+.btn-outline-primary.disabled {
+  color: var(--evsu-maroon);
+  border-color: var(--evsu-maroon-border);
+  background-color: transparent;
+  opacity: 0.55;
 }
 
 /* Consistent EVSU Maroon Overrides for Bootstrap Interactive Controls */
@@ -952,6 +973,35 @@ h3, .subsection-heading {
   border-radius: 8px;
 }
 
+.cc-status-switch {
+  width: 2.65rem !important;
+  height: 1.38rem;
+  cursor: pointer;
+}
+
+.cc-status-switch:checked {
+  background-color: #059669;
+  border-color: #059669;
+}
+
+.cc-status-switch:focus {
+  box-shadow: 0 0 0 0.2rem rgba(5, 150, 105, 0.2);
+}
+
+.cc-phone-prefix {
+  font-weight: 600;
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+  user-select: none;
+}
+
+.cc-phone-group:has(.form-control.is-invalid) .cc-phone-prefix {
+  border-color: #DC2626;
+  background-color: #FEF2F2;
+  color: #991B1B;
+}
+
 /* 6-Box Single-Digit OTP Input Grid */
 .otp-digit-grid {
   display: grid;
@@ -997,6 +1047,10 @@ h3, .subsection-heading {
   border-color: #DC2626 !important;
   background-color: #FEF2F2 !important;
   color: #991B1B;
+}
+
+#triageWarningModal {
+  z-index: 1080;
 }
 
 .cc-alert-title {
@@ -1293,28 +1347,421 @@ h3, .subsection-heading {
 }
 
 @media (max-width: 575.98px) {
+  .personnel-navbar {
+    min-height: 52px;
+  }
+  .personnel-navbar .cc-brand-seal {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+  }
+  .personnel-navbar .cc-brand-title {
+    font-size: 0.92rem;
+  }
+  .personnel-navbar .cc-brand-sub {
+    font-size: 0.7rem;
+  }
   .personnel-nav-signout {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     justify-content: center;
-    font-size: 1.15rem;
+    font-size: 1rem;
   }
   .personnel-hero {
-    padding: 1.1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+  }
+  .personnel-avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 1.15rem;
+  }
+  #staffFullName {
+    font-size: 1.05rem !important;
+  }
+  .personnel-hero .tabular-nums {
+    font-size: 0.8rem !important;
+  }
+  .personnel-skill-pill {
+    font-size: 0.72rem;
+    padding: 0.2rem 0.55rem;
+  }
+  .personnel-tabs {
+    gap: 0.45rem;
+  }
+  .personnel-tab-btn {
+    min-height: 52px;
+    padding: 0.45rem 0.3rem;
+    border-radius: 10px;
+  }
+  .personnel-tab-count {
+    font-size: 1.05rem;
+  }
+  .personnel-tab-label {
+    font-size: 0.72rem;
+  }
+  #jobsSectionHeading {
+    font-size: 1rem !important;
+  }
+  #refreshJobsBtn {
+    min-height: 32px !important;
+    font-size: 0.78rem;
+    padding: 0.25rem 0.65rem !important;
+  }
+  .personnel-job-card {
+    border-radius: 12px;
+    font-size: 0.84rem;
+  }
+  .personnel-job-card h3 {
+    font-size: 0.98rem !important;
+  }
+  .personnel-job-card .status-pill {
+    font-size: 0.72rem;
+    padding: 0.18rem 0.52rem;
+  }
+  .personnel-job-workbox {
+    padding: 0.65rem 0.8rem;
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+  .personnel-detail-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 0.82rem;
+    border-radius: 6px;
+  }
+  .personnel-detail-item {
+    font-size: 0.82rem;
+  }
+  .personnel-mat-btn {
+    min-height: 32px;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.76rem;
   }
   .personnel-photo-btn img {
-    height: 200px;
+    height: 160px;
+  }
+  .personnel-photo-caption {
+    font-size: 0.76rem;
+    padding: 0.4rem 0.6rem;
+  }
+  .personnel-done-btn {
+    min-height: 42px;
+    font-size: 0.88rem;
+  }
+  .personnel-note-box {
+    padding: 0.7rem 0.85rem;
+    font-size: 0.82rem;
+  }
+  #completeJobModal .modal-title {
+    font-size: 1rem !important;
+  }
+  #completeJobSummary,
+  #completionRemarksInput {
+    font-size: 0.875rem !important;
+  }
+  #completeJobModal .modal-footer .btn {
+    min-height: 40px !important;
+    font-size: 0.85rem;
   }
 }
 
-/* Footer */
-.cc-footer {
-  border-top: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  padding: 1rem 0;
-  font-size: var(--text-sm);
+/* ---------------------------------------------------------------------------
+   Admin Split-Screen Login (Reference Card + EVSU-OC Campus Showcase)
+   --------------------------------------------------------------------------- */
+.admin-login-page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background-color: #2B0707;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.admin-login-page::before {
+  content: "";
+  position: fixed;
+  inset: -24px;
+  background: url("/assets/images/campus_hd.png") center / cover no-repeat;
+  filter: blur(10px) brightness(0.76);
+  transform: scale(1.04);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 1020px;
+  min-height: 600px;
+  background-color: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  display: grid;
+  grid-template-columns: minmax(0, 46%) minmax(0, 54%);
+  overflow: hidden;
+  padding: 1.35rem;
+  gap: 1.25rem;
+}
+
+.admin-login-left {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.75rem;
+}
+
+.admin-login-form-wrap {
+  width: 100%;
+  max-width: 350px;
+}
+
+.admin-login-heading {
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.admin-login-input {
+  background-color: #F4F5F7;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  padding: 0.72rem 0.95rem;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.admin-login-input:focus {
+  background-color: #FFFFFF;
+  border-color: var(--evsu-maroon);
+  box-shadow: 0 0 0 0.2rem rgba(128, 0, 0, 0.14);
+}
+
+.admin-login-input.is-invalid {
+  background-color: #FEF2F2;
+  border-color: #DC2626;
+}
+
+.admin-login-card .cc-phone-prefix {
+  background-color: #ECEEF2;
+  border: 1.5px solid transparent;
+  border-right: 1px solid #DCE1E8;
+  border-radius: 10px 0 0 10px;
+  padding: 0.72rem 0.85rem;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.admin-login-card .cc-phone-group .admin-login-input {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.admin-login-card .cc-phone-group:focus-within .cc-phone-prefix {
+  background-color: #FFFFFF;
+  border-color: var(--evsu-maroon);
+  border-right-color: #DCE1E8;
+}
+
+.admin-login-card .cc-phone-group:has(.form-control.is-invalid) .cc-phone-prefix {
+  border-color: #DC2626;
+  background-color: #FEF2F2;
+  color: #991B1B;
+}
+
+.cc-field-error,
+.admin-field-error {
+  color: #DC2626;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  margin-top: 0.35rem;
+}
+
+.input-group .form-control.is-invalid {
+  z-index: 3;
+}
+
+@keyframes cc-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.cc-shake {
+  animation: cc-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.admin-pw-field {
+  position: relative;
+}
+
+.admin-pw-field .admin-login-input {
+  padding-right: 2.85rem;
+}
+
+.admin-pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.45rem;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.admin-pw-toggle:hover {
+  color: var(--evsu-maroon);
+  background-color: rgba(128, 0, 0, 0.06);
+}
+
+.admin-forgot-link {
+  color: var(--evsu-maroon);
+  font-size: 0.85rem;
+}
+
+.admin-forgot-link:hover {
+  color: var(--evsu-maroon-dark);
+  text-decoration: underline !important;
+}
+
+.admin-login-submit {
+  height: 48px;
+  border-radius: 10px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-login-right {
+  display: flex;
+  align-items: stretch;
+}
+
+/* Signature stepped S-curve cutout frame matching reference silhouette */
+.admin-login-photo-frame {
+  position: relative;
+  width: 100%;
+  min-height: 540px;
+  overflow: hidden;
+  background-color: #3A0A0A;
+  -webkit-clip-path: url(#campusFrameClip);
+  clip-path: url(#campusFrameClip);
+}
+
+.admin-login-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+  display: block;
+}
+
+@media (max-width: 991.98px) {
+  .admin-login-card {
+    max-width: 460px;
+    min-height: auto;
+    grid-template-columns: 1fr;
+    padding: 1.25rem;
+  }
+  .admin-login-left {
+    padding: 1.5rem 0.75rem;
+  }
+  .admin-login-right {
+    display: none;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .admin-login-page {
+    padding: 0.9rem;
+  }
+  .admin-login-card {
+    max-width: 100%;
+    border-radius: 18px;
+    padding: 1rem;
+  }
+  .admin-login-left {
+    padding: 0.85rem 0.45rem;
+  }
+  .admin-login-card .cc-brand-seal {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+  }
+  .admin-login-card .cc-brand-title {
+    font-size: 0.95rem;
+  }
+  .admin-login-card .cc-brand-sub {
+    font-size: 0.72rem;
+  }
+  .admin-login-heading {
+    font-size: 1.35rem;
+  }
+  .admin-login-card .form-label {
+    font-size: 0.8125rem;
+    margin-bottom: 0.3rem;
+  }
+  .admin-login-input {
+    font-size: 0.875rem;
+    padding: 0.58rem 0.8rem;
+  }
+  .admin-login-card .cc-phone-prefix {
+    font-size: 0.875rem;
+    padding: 0.58rem 0.72rem;
+  }
+  .admin-pw-field .admin-login-input {
+    padding-right: 2.5rem;
+  }
+  .admin-pw-toggle {
+    width: 30px;
+    height: 30px;
+    font-size: 0.95rem;
+  }
+  .admin-forgot-link {
+    font-size: 0.78rem;
+  }
+  .admin-login-submit {
+    height: 42px;
+    font-size: 0.875rem;
+  }
+  .cc-field-error,
+  .admin-field-error {
+    font-size: 0.75rem;
+  }
+  .admin-login-card .otp-digit-grid {
+    gap: 0.38rem;
+    max-width: 280px;
+  }
+  .admin-login-card .otp-digit-input {
+    height: 44px;
+    font-size: 1.15rem;
+  }
+  .admin-login-card .pw-rule {
+    font-size: 0.78rem;
+  }
+  .personnel-activate-prompt {
+    font-size: 0.75rem !important;
+  }
+  .personnel-activate-prompt .text-muted-cc {
+    font-size: inherit;
+  }
 }
 
 /* Reduced Motion */

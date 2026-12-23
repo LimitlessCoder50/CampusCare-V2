@@ -13,19 +13,19 @@ logger = logging.getLogger("campuscare.seed")
 # 13 Pre-Seeded EVSU-OC MESO Maintenance Personnel slots (atomic first/middle/last names).
 # Replace placeholder names/numbers via the Admin Maintenance Personnel Directory or schema.sql.
 SEED_PERSONNEL = [
-    (1,  "Personnel 01", None, "Electrical",  "09170000001", ["Electrical"]),
-    (2,  "Personnel 02", None, "Electrical",  "09170000002", ["Electrical", "Repair and Maintenance"]),
-    (3,  "Personnel 03", None, "Electrical",  "09170000003", ["Electrical"]),
-    (4,  "Personnel 04", None, "Plumbing",    "09170000004", ["Plumbing"]),
-    (5,  "Personnel 05", None, "Plumbing",    "09170000005", ["Plumbing", "Repair and Maintenance"]),
-    (6,  "Personnel 06", None, "Plumbing",    "09170000006", ["Plumbing"]),
-    (7,  "Personnel 07", None, "Maintenance", "09170000007", ["Repair and Maintenance"]),
-    (8,  "Personnel 08", None, "Maintenance", "09170000008", ["Repair and Maintenance"]),
-    (9,  "Personnel 09", None, "Maintenance", "09170000009", ["Repair and Maintenance", "Electrical"]),
-    (10, "Personnel 10", None, "Maintenance", "09170000010", ["Repair and Maintenance", "Plumbing"]),
-    (11, "Personnel 11", None, "Utility",     "09170000011", ["Others", "Repair and Maintenance"]),
-    (12, "Personnel 12", None, "Utility",     "09170000012", ["Others"]),
-    (13, "Personnel 13", None, "Utility",     "09170000013", ["Others", "Electrical"]),
+    (1,  "MESO", None, "Personnel 01", "09170000001", ["Electrical"]),
+    (2,  "MESO", None, "Personnel 02", "09170000002", ["Electrical", "Repair and Maintenance"]),
+    (3,  "MESO", None, "Personnel 03", "09170000003", ["Electrical"]),
+    (4,  "MESO", None, "Personnel 04", "09170000004", ["Plumbing"]),
+    (5,  "MESO", None, "Personnel 05", "09170000005", ["Plumbing", "Repair and Maintenance"]),
+    (6,  "MESO", None, "Personnel 06", "09170000006", ["Plumbing"]),
+    (7,  "MESO", None, "Personnel 07", "09170000007", ["Repair and Maintenance"]),
+    (8,  "MESO", None, "Personnel 08", "09170000008", ["Repair and Maintenance"]),
+    (9,  "MESO", None, "Personnel 09", "09170000009", ["Repair and Maintenance", "Electrical"]),
+    (10, "MESO", None, "Personnel 10", "09170000010", ["Repair and Maintenance", "Plumbing"]),
+    (11, "MESO", None, "Personnel 11", "09170000011", ["Others", "Repair and Maintenance"]),
+    (12, "MESO", None, "Personnel 12", "09170000012", ["Others"]),
+    (13, "MESO", None, "Personnel 13", "09170000013", ["Others", "Electrical"]),
 ]
 
 import struct

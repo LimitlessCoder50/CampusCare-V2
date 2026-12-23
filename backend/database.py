@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS work_requests (
     requester_middle_name TEXT,
     requester_last_name TEXT NOT NULL,
     request_type TEXT NOT NULL
-        CHECK (request_type IN ('Electrical', 'Plumbing', 'Repair and Maintenance', 'Others')),
+        CHECK (length(trim(request_type)) > 0),
     request_type_other TEXT,
     location TEXT NOT NULL,
     description_of_work TEXT NOT NULL,

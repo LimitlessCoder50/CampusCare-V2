@@ -11,6 +11,7 @@ import httpx
 
 from backend.config import settings
 from backend.database import format_person_name, get_db, utc_now_iso
+from backend.services.workflow import format_request_type_display
 
 logger = logging.getLogger("campuscare.email")
 
@@ -183,9 +184,9 @@ def send_admin_pending_request_alert(work_request: dict[str, Any]) -> None:
         work_request.get("requester_middle_name"),
         work_request.get("requester_last_name"),
     )
-    req_type = work_request.get("request_type", "")
-    if req_type == "Others" and work_request.get("request_type_other"):
-        req_type = f"Others ({work_request['request_type_other']})"
+    req_type = format_request_type_display(
+        work_request.get("request_type"), work_request.get("request_type_other")
+    )
     location = work_request.get("location", "")
     description = work_request.get("description_of_work", "")
     date_start = work_request.get("date_start", "")

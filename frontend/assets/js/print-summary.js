@@ -1,5 +1,5 @@
 (function () {
-  const { apiFetch, escapeHtml, formatDate, formatDateTime, statusLabel } = window.CampusCare;
+  const { apiFetch, escapeHtml, formatDate, formatDateTime, statusLabel, formatRequestType } = window.CampusCare;
 
   document.getElementById("printSummaryBtn").addEventListener("click", () => window.print());
 
@@ -50,7 +50,7 @@
           <tr>
             <td style="font-weight:700; white-space:nowrap;">${escapeHtml(r.tracking_code)}</td>
             <td>${escapeHtml(r.requesting_office)}<br/><span style="font-size:8pt; color:#444;">${escapeHtml(r.requested_by)}</span></td>
-            <td>${escapeHtml(r.request_type)}</td>
+            <td>${escapeHtml(formatRequestType(r))}</td>
             <td>${escapeHtml(r.location)}</td>
             <td style="white-space:nowrap;">${escapeHtml(formatDate(r.date_start))} - ${escapeHtml(formatDate(r.date_finish))}</td>
             <td style="text-transform:uppercase; font-weight:700; font-size:8pt;">${escapeHtml(statusLabel(r.status))}</td>

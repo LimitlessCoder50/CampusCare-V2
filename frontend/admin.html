@@ -1,80 +1,89 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MESO Admin Dashboard | CampusCare V2 (EVSU-OC)</title>
+  <title>MESO Admin Dashboard | CampusCare (EVSU-OC)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/css/app.css?v=2.45" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=2.72" />
 </head>
+
 <body>
   <!-- Initial Session Check Loader (prevents Login screen flash on refresh) -->
   <div id="adminBootLoader" class="d-flex align-items-center justify-content-center" style="min-height: 100vh;">
     <div class="spinner-border" style="color: var(--evsu-maroon);" role="status" aria-label="Loading"></div>
   </div>
 
-  <!-- Admin Login View -->
-  <main id="adminLoginView" class="py-5 d-none">
-    <div class="container" style="max-width: 440px;">
-      <div class="mb-4">
-        <a class="cc-brand mb-3" href="/admin">
-          <span class="cc-brand-seal" aria-hidden="true"></span>
-          <span>
-            <span class="cc-brand-title">CampusCare V2</span>
-            <span class="cc-brand-sub">MESO Admin</span>
-          </span>
-        </a>
-        <h1 class="mb-1">MESO Admin Sign In</h1>
-        <p class="text-muted-cc mb-0">Sign in to manage work request triage, maintenance personnel, official forms, and summary reports.</p>
+  <!-- Admin Login View (Split Showcase Layout) -->
+  <main id="adminLoginView" class="admin-login-page d-none">
+    <div class="admin-login-card">
+      <div class="admin-login-left">
+        <div class="admin-login-form-wrap">
+          <div class="mb-4">
+            <a class="cc-brand mb-3" href="/admin">
+              <span class="cc-brand-seal" aria-hidden="true"></span>
+              <span>
+                <span class="cc-brand-title">CampusCare</span>
+                <span class="cc-brand-sub">MESO Admin</span>
+              </span>
+            </a>
+            <h1 class="admin-login-heading mb-0">Welcome Back</h1>
+          </div>
+
+          <form id="adminLoginForm" novalidate>
+            <div class="mb-3">
+              <label for="adminEmail" class="form-label">Admin Email</label>
+              <input type="email" class="form-control admin-login-input" id="adminEmail"
+                placeholder="meso.admin@evsu.edu.ph" autocomplete="username" required />
+              <div id="adminEmailError" class="cc-field-error d-none" role="alert">Invalid email address</div>
+            </div>
+
+            <div class="mb-2">
+              <label for="adminPassword" class="form-label">Password</label>
+              <div class="admin-pw-field">
+                <input type="password" class="form-control admin-login-input" id="adminPassword"
+                  placeholder="Enter password" autocomplete="current-password" required />
+                <button type="button" class="admin-pw-toggle" data-toggle-password="adminPassword"
+                  aria-label="Show password" title="Show password">
+                  <i class="bi bi-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div id="adminPasswordError" class="cc-field-error d-none" role="alert">Invalid password</div>
+            </div>
+
+            <div class="text-end mb-4">
+              <button type="button" id="forgotPasswordBtn"
+                class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold admin-forgot-link">
+                Forgot Password?
+              </button>
+            </div>
+
+            <button type="submit" id="adminLoginBtn" class="btn btn-primary w-100 admin-login-submit">
+              Sign In
+            </button>
+          </form>
+        </div>
       </div>
-      <form id="adminLoginForm" class="cc-panel p-4" novalidate>
-        <div id="adminLoginError" class="alert alert-danger d-none mb-3" role="alert"></div>
-        <div class="mb-3">
-          <label for="adminEmail" class="form-label">Admin Email</label>
-          <input
-            type="email"
-            class="form-control"
-            id="adminEmail"
-            placeholder="meso.admin@evsu.edu.ph"
-            autocomplete="username"
-            required
-          />
+
+      <div class="admin-login-right" aria-hidden="true">
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+          <defs>
+            <clipPath id="campusFrameClip" clipPathUnits="objectBoundingBox">
+              <path
+                d="M 0.14 0.055 C 0.14 0.02 0.165 0 0.20 0 L 0.935 0 C 0.975 0 1 0.025 1 0.065 L 1 0.855 C 1 0.89 0.975 0.915 0.94 0.915 L 0.915 0.915 C 0.88 0.915 0.86 0.935 0.86 0.962 L 0.86 0.968 C 0.86 0.988 0.84 1 0.81 1 L 0.065 1 C 0.025 1 0 0.975 0 0.935 L 0 0.155 C 0 0.118 0.025 0.095 0.06 0.095 L 0.09 0.095 C 0.122 0.095 0.14 0.078 0.14 0.055 Z" />
+            </clipPath>
+          </defs>
+        </svg>
+        <div class="admin-login-photo-frame">
+          <img src="/assets/images/campus_hd.png" alt="EVSU Ormoc Campus" class="admin-login-photo" />
         </div>
-        <div class="mb-4">
-          <label for="adminPassword" class="form-label">Password</label>
-          <div class="input-group">
-            <input
-              type="password"
-              class="form-control"
-              id="adminPassword"
-              placeholder="Enter password"
-              autocomplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              class="btn btn-outline-secondary"
-              data-toggle-password="adminPassword"
-              aria-label="Show password"
-              title="Show password"
-            >
-              <i class="bi bi-eye" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div class="text-end mt-2">
-            <button type="button" id="forgotPasswordBtn" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">
-              Forgot password?
-            </button>
-          </div>
-        </div>
-        <button type="submit" id="adminLoginBtn" class="btn btn-primary w-100 py-2">
-          Sign In to Admin Dashboard
-        </button>
-      </form>
+      </div>
     </div>
   </main>
 
@@ -85,7 +94,7 @@
         <a class="admin-sidebar-brand" href="/admin">
           <span class="admin-sidebar-seal" aria-hidden="true"></span>
           <span>
-            <span class="admin-sidebar-title">CampusCare V2</span>
+            <span class="admin-sidebar-title">CampusCare</span>
             <span class="admin-sidebar-sub">MESO Admin</span>
           </span>
         </a>
@@ -113,7 +122,8 @@
             <i class="bi bi-person-circle" aria-hidden="true"></i>
             <span id="adminSidebarName" class="text-truncate"></span>
           </button>
-          <button type="button" id="adminLogoutBtn" class="admin-signout-icon-btn" title="Sign Out" aria-label="Sign Out">
+          <button type="button" id="adminLogoutBtn" class="admin-signout-icon-btn" title="Sign Out"
+            aria-label="Sign Out">
             <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
           </button>
         </div>
@@ -123,11 +133,8 @@
     <section class="admin-content">
       <!-- SECTION 1: MESO Dashboard -->
       <div id="section-overview" class="admin-section">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-          <div>
-            <h1 class="mb-1">MESO Dashboard</h1>
-            <p class="text-muted-cc mb-0">Live work request metrics and department breakdowns.</p>
-          </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+          <h1 class="mb-0">MESO Dashboard</h1>
           <button type="button" id="openPrintSummaryModalBtn" class="btn btn-primary">
             <i class="bi bi-printer me-2"></i>Print Summary
           </button>
@@ -221,10 +228,7 @@
       <!-- SECTION 2: Work Requests Queue -->
       <div id="section-requests" class="admin-section d-none">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
-          <div>
-            <h1 class="mb-1">Work Requests Queue</h1>
-            <p class="text-muted-cc mb-0">Inspect submitted site photos, finalize auto-matched staff, set materials availability, and dispatch via SMS.</p>
-          </div>
+          <h1 class="mb-0">Work Requests Queue</h1>
           <button type="button" id="refreshRequestsBtn" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-clockwise me-1"></i>Refresh Queue
           </button>
@@ -235,7 +239,8 @@
           <div class="row g-2 align-items-end">
             <div class="col-md-4">
               <label for="reqSearchInput" class="form-label mb-1">Search</label>
-              <input type="search" id="reqSearchInput" class="form-control form-control-sm" placeholder="Code, office, requester, location..." />
+              <input type="search" id="reqSearchInput" class="form-control form-control-sm"
+                placeholder="Code, office, requester, location..." />
             </div>
             <div class="col-sm-6 col-md-3">
               <label for="reqStatusFilter" class="form-label mb-1">Status</label>
@@ -259,7 +264,8 @@
               </select>
             </div>
             <div class="col-md-2">
-              <button type="button" id="clearReqFiltersBtn" class="btn btn-outline-secondary btn-sm w-100">Reset</button>
+              <button type="button" id="clearReqFiltersBtn"
+                class="btn btn-outline-secondary btn-sm w-100">Reset</button>
             </div>
           </div>
         </div>
@@ -288,12 +294,7 @@
       <!-- SECTION 3: Maintenance Personnel Directory -->
       <div id="section-personnel" class="admin-section d-none">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
-          <div>
-            <h1 class="mb-1">Maintenance Personnel Directory</h1>
-            <p class="text-muted-cc mb-0">
-              Manage the EVSU-OC MESO roster, mobile numbers, and specializations. New accounts start as pending OTP activation.
-            </p>
-          </div>
+          <h1 class="mb-0">Maintenance Personnel Directory</h1>
           <button type="button" id="openAddPersonnelBtn" class="btn btn-primary btn-sm">
             <i class="bi bi-person-plus me-1"></i>Add Personnel
           </button>
@@ -304,7 +305,7 @@
             <table class="table table-cc">
               <thead>
                 <tr>
-                  <th>Form #</th>
+                  <th>ID</th>
                   <th>Name</th>
                   <th>Phone Number</th>
                   <th>Specializations</th>
@@ -322,10 +323,7 @@
       <!-- SECTION 4: SMS & Email Gateway Logs -->
       <div id="section-logs" class="admin-section d-none">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
-          <div>
-            <h1 class="mb-1">SMS &amp; Email Gateway Logs</h1>
-            <p class="text-muted-cc mb-0">Audit log of Android SMS Gateway OTP/dispatch messages and background Admin Gmail alerts.</p>
-          </div>
+          <h1 class="mb-0">SMS &amp; Email Gateway Logs</h1>
           <a id="exportLogsCsvLink" href="/api/admin/logs/export.csv" class="btn btn-primary btn-sm">
             <i class="bi bi-download me-1"></i>Export CSV
           </a>
@@ -333,7 +331,8 @@
 
         <ul class="nav nav-tabs mb-3" role="tablist">
           <li class="nav-item" role="presentation">
-            <button class="nav-link active fw-semibold" id="tabSmsLogsBtn" type="button">Android SMS Gateway Logs</button>
+            <button class="nav-link active fw-semibold" id="tabSmsLogsBtn" type="button">Android SMS Gateway
+              Logs</button>
           </li>
           <li class="nav-item" role="presentation">
             <button class="nav-link fw-semibold" id="tabEmailLogsBtn" type="button">Admin Email Alert Logs</button>
@@ -380,8 +379,7 @@
       <!-- SECTION 5: Admin Profile Settings -->
       <div id="section-profile" class="admin-section d-none">
         <div class="mb-4">
-          <h1 class="mb-1">Profile Settings</h1>
-          <p class="text-muted-cc mb-0">Update your MESO Admin name, Gmail address, or reset your password with email OTP verification.</p>
+          <h1 class="mb-0">Profile Settings</h1>
         </div>
 
         <div class="row g-4 align-items-start">
@@ -395,7 +393,8 @@
                   <input type="text" id="profileFirstName" class="form-control" required />
                 </div>
                 <div class="col-md-6">
-                  <label for="profileMiddleName" class="form-label">Middle Name <span class="text-muted-cc fw-normal">(optional)</span></label>
+                  <label for="profileMiddleName" class="form-label">Middle Name <span
+                      class="text-muted-cc fw-normal">(optional)</span></label>
                   <input type="text" id="profileMiddleName" class="form-control" />
                 </div>
                 <div class="col-12">
@@ -404,18 +403,16 @@
                 </div>
               </div>
               <div class="mb-4">
-                <label for="profileEmail" class="form-label">Email Address (Gmail) <span class="text-danger">*</span></label>
+                <label for="profileEmail" class="form-label">Email Address (Gmail) <span
+                    class="text-danger">*</span></label>
                 <div class="input-group">
                   <input type="email" id="profileEmail" class="form-control" required />
                   <button type="button" id="startEmailChangeBtn" class="btn btn-outline-primary" disabled>
                     <i class="bi bi-shield-lock me-1"></i>Change Email
                   </button>
                 </div>
-                <div id="profileEmailHint" class="form-text">
-                  Edit your email above and click <strong>Change Email</strong> to verify via OTP sent to your current Gmail.
-                </div>
               </div>
-              <button type="submit" id="saveProfileBtn" class="btn btn-primary">
+              <button type="submit" id="saveProfileBtn" class="btn btn-primary" disabled>
                 <i class="bi bi-check2 me-1"></i>Save Profile Changes
               </button>
             </form>
@@ -423,29 +420,36 @@
 
           <div class="col-lg-6">
             <form id="adminPasswordResetForm" class="cc-panel p-4" novalidate>
-              <h2 class="mb-2">Reset Password</h2>
-              <p class="text-muted-cc mb-3">
-                A 6-digit verification code will be sent to <strong id="profileOtpTargetEmail"></strong> to confirm your new password (maximum 3 retries).
-              </p>
+              <h2 class="mb-3">Reset Password</h2>
               <div id="profilePasswordAlert" class="alert d-none mb-3" role="alert"></div>
               <div class="mb-3">
-                <label for="profileCurrentPassword" class="form-label">Current Password <span class="text-danger">*</span></label>
-                <input type="password" id="profileCurrentPassword" class="form-control" autocomplete="current-password" required />
+                <label for="profileCurrentPassword" class="form-label">Current Password <span
+                    class="text-danger">*</span></label>
+                <input type="password" id="profileCurrentPassword" class="form-control" autocomplete="current-password"
+                  required />
+                <div id="profileCurrentPasswordError" class="cc-field-error d-none" role="alert"></div>
               </div>
               <div class="mb-3">
-                <label for="profileNewPassword" class="form-label">New Password <span class="text-danger">*</span></label>
-                <input type="password" id="profileNewPassword" class="form-control" autocomplete="new-password" required />
+                <label for="profileNewPassword" class="form-label">New Password <span
+                    class="text-danger">*</span></label>
+                <input type="password" id="profileNewPassword" class="form-control" autocomplete="new-password"
+                  required />
+                <div id="profileNewPasswordError" class="cc-field-error d-none" role="alert"></div>
               </div>
               <div class="mb-3">
-                <label for="profileConfirmPassword" class="form-label">Confirm New Password <span class="text-danger">*</span></label>
-                <input type="password" id="profileConfirmPassword" class="form-control" autocomplete="new-password" required />
+                <label for="profileConfirmPassword" class="form-label">Confirm New Password <span
+                    class="text-danger">*</span></label>
+                <input type="password" id="profileConfirmPassword" class="form-control" autocomplete="new-password"
+                  required />
+                <div id="profileConfirmPasswordError" class="cc-field-error d-none" role="alert"></div>
               </div>
 
               <div class="cc-panel-subtle p-3 mb-4 d-flex flex-column gap-1">
                 <div class="pw-rule" id="adminPwLen"><i class="bi bi-circle"></i>At least 8 characters</div>
                 <div class="pw-rule" id="adminPwLetter"><i class="bi bi-circle"></i>Includes letters (A-Z or a-z)</div>
                 <div class="pw-rule" id="adminPwNumber"><i class="bi bi-circle"></i>Includes numbers (0-9)</div>
-                <div class="pw-rule" id="adminPwSpecial"><i class="bi bi-circle"></i>Includes a special character (!@#$%^&amp;*)</div>
+                <div class="pw-rule" id="adminPwSpecial"><i class="bi bi-circle"></i>Includes a special character
+                  (!@#$%^&amp;*)</div>
                 <div class="pw-rule" id="adminPwMatch"><i class="bi bi-circle"></i>Passwords match</div>
               </div>
 
@@ -457,31 +461,22 @@
 
           <div class="col-12">
             <form id="adminTestSmsForm" class="cc-panel p-4" novalidate>
-              <h2 class="mb-1">Test SMS Gateway</h2>
-              <p class="text-muted-cc mb-3">
-                Send a quick test message to verify that your local Android SMS Gateway is online and delivering messages.
-              </p>
+              <h2 class="mb-3">Test SMS Gateway</h2>
               <div id="testSmsAlert" class="alert d-none mb-3" role="alert"></div>
               <div class="row g-3 align-items-end">
                 <div class="col-md-4">
                   <label for="testSmsPhone" class="form-label">Phone Number <span class="text-danger">*</span></label>
-                  <input
-                    type="tel"
-                    id="testSmsPhone"
-                    class="form-control tabular-nums"
-                    placeholder="+639XXXXXXXXX"
-                    required
-                  />
+                  <div class="input-group cc-phone-group">
+                    <span class="input-group-text cc-phone-prefix tabular-nums">+63</span>
+                    <input type="tel" inputmode="numeric" maxlength="10" data-ph-phone id="testSmsPhone"
+                      class="form-control tabular-nums" placeholder="9XXXXXXXXX" required />
+                  </div>
                 </div>
                 <div class="col-md-6">
-                  <label for="testSmsMessage" class="form-label">Message <span class="text-muted-cc fw-normal">(optional)</span></label>
-                  <input
-                    type="text"
-                    id="testSmsMessage"
-                    class="form-control"
-                    maxlength="480"
-                    placeholder="Leave blank to send default SMS gateway test message"
-                  />
+                  <label for="testSmsMessage" class="form-label">Message <span
+                      class="text-muted-cc fw-normal">(optional)</span></label>
+                  <input type="text" id="testSmsMessage" class="form-control" maxlength="480"
+                    placeholder="Leave blank to send default SMS gateway test message" />
                 </div>
                 <div class="col-md-2">
                   <button type="submit" id="sendTestSmsBtn" class="btn btn-primary w-100">
@@ -497,7 +492,8 @@
   </div>
 
   <!-- Print Summary Report Filter Modal -->
-  <div class="modal fade" id="printSummaryModal" tabindex="-1" aria-labelledby="printSummaryModalLabel" aria-hidden="true">
+  <div class="modal fade" id="printSummaryModal" tabindex="-1" aria-labelledby="printSummaryModalLabel"
+    aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <form id="printSummaryForm" class="modal-content" novalidate>
         <div class="modal-header">
@@ -505,9 +501,6 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <p class="text-muted-cc mb-3">
-            Select filters to generate a printable summary report or export a CSV file. Leave fields blank to include all records.
-          </p>
           <div id="summaryModalAlert" class="alert d-none mb-3" role="alert"></div>
           <div class="row g-3">
             <div class="col-sm-6">
@@ -542,7 +535,8 @@
           </div>
         </div>
         <div class="modal-footer d-flex justify-content-between align-items-center gap-2">
-          <button type="button" id="summaryResetFiltersBtn" class="btn btn-link btn-sm text-decoration-none text-secondary p-0">
+          <button type="button" id="summaryResetFiltersBtn"
+            class="btn btn-link btn-sm text-decoration-none text-secondary p-0">
             Reset Filters
           </button>
           <div class="d-flex gap-2">
@@ -559,7 +553,8 @@
   </div>
 
   <!-- Shared Admin OTP Modal (Forgot Password, Email Change & Password Reset — 6 Separate Single-Digit Boxes, Max 3 Retries) -->
-  <div class="modal fade" id="adminOtpModal" tabindex="-1" aria-labelledby="adminOtpModalLabel" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal fade" id="adminOtpModal" tabindex="-1" aria-labelledby="adminOtpModalLabel" aria-hidden="true"
+    data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <!-- Step 0 (Forgot Password): Ask for Registered Gmail Account First -->
@@ -569,20 +564,12 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <p class="text-muted-cc mb-3">
-              Enter your registered Gmail account. We will check your account and send a 6-digit OTP to verify your identity.
-            </p>
-            <div id="forgotEmailAlert" class="alert d-none mb-3" role="alert"></div>
             <div class="mb-2">
-              <label for="forgotEmailInput" class="form-label">Registered Gmail Account <span class="text-danger">*</span></label>
-              <input
-                type="email"
-                id="forgotEmailInput"
-                class="form-control"
-                placeholder="name@gmail.com"
-                autocomplete="email"
-                required
-              />
+              <label for="forgotEmailInput" class="form-label">Registered Gmail Account <span
+                  class="text-danger">*</span></label>
+              <input type="email" id="forgotEmailInput" class="form-control" placeholder="name@gmail.com"
+                autocomplete="email" required />
+              <div id="forgotEmailError" class="cc-field-error d-none" role="alert"></div>
             </div>
           </div>
           <div class="modal-footer">
@@ -601,23 +588,30 @@
           </div>
           <div class="modal-body">
             <p class="text-muted-cc mb-3">
-              Enter the 6-digit OTP sent to <strong id="adminOtpModalEmail"></strong>. Maximum <strong>3 attempts</strong> per code.
+              Sent to <strong id="adminOtpModalEmail"></strong> · Max 3 attempts
             </p>
-            <div id="adminOtpModalAlert" class="alert d-none mb-3" role="alert"></div>
             <div class="mb-3">
               <label class="form-label d-block text-center mb-2">6-Digit Verification Code</label>
               <div id="adminOtpBoxes" class="otp-digit-grid" role="group" aria-label="6-digit OTP code">
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 1" autocomplete="one-time-code" />
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 2" />
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 3" />
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 4" />
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 5" />
-                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 6" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 1" autocomplete="one-time-code" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 2" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 3" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 4" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 5" />
+                <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                  class="otp-digit-input tabular-nums" aria-label="Digit 6" />
               </div>
+              <div id="adminOtpError" class="cc-field-error text-center d-none" role="alert">Invalid OTP code</div>
             </div>
             <div class="d-flex justify-content-between align-items-center">
               <span class="text-muted-cc" style="font-size: 0.8125rem;">Valid for 5 minutes</span>
-              <button type="button" id="resendAdminOtpBtn" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" disabled>
+              <button type="button" id="resendAdminOtpBtn"
+                class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" disabled>
                 Resend OTP (60s)
               </button>
             </div>
@@ -637,33 +631,38 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <p class="text-muted-cc mb-3">
-              Identity verified for <strong id="forgotResetEmail"></strong>. Create your new password below.
-            </p>
-            <div id="forgotNewPwAlert" class="alert d-none mb-3" role="alert"></div>
+            <div class="text-muted-cc mb-3"><strong id="forgotResetEmail"></strong></div>
             <div class="mb-3">
               <label for="forgotNewPassword" class="form-label">New Password <span class="text-danger">*</span></label>
               <div class="input-group">
-                <input type="password" id="forgotNewPassword" class="form-control" autocomplete="new-password" required />
-                <button type="button" class="btn btn-outline-secondary" data-toggle-password="forgotNewPassword" aria-label="Show password" title="Show password">
+                <input type="password" id="forgotNewPassword" class="form-control" autocomplete="new-password"
+                  required />
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="forgotNewPassword"
+                  aria-label="Show password" title="Show password">
                   <i class="bi bi-eye" aria-hidden="true"></i>
                 </button>
               </div>
+              <div id="forgotNewPasswordError" class="cc-field-error d-none" role="alert"></div>
             </div>
             <div class="mb-3">
-              <label for="forgotConfirmPassword" class="form-label">Confirm New Password <span class="text-danger">*</span></label>
+              <label for="forgotConfirmPassword" class="form-label">Confirm New Password <span
+                  class="text-danger">*</span></label>
               <div class="input-group">
-                <input type="password" id="forgotConfirmPassword" class="form-control" autocomplete="new-password" required />
-                <button type="button" class="btn btn-outline-secondary" data-toggle-password="forgotConfirmPassword" aria-label="Show password" title="Show password">
+                <input type="password" id="forgotConfirmPassword" class="form-control" autocomplete="new-password"
+                  required />
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="forgotConfirmPassword"
+                  aria-label="Show password" title="Show password">
                   <i class="bi bi-eye" aria-hidden="true"></i>
                 </button>
               </div>
+              <div id="forgotConfirmPasswordError" class="cc-field-error d-none" role="alert"></div>
             </div>
             <div class="cc-panel-subtle p-3 d-flex flex-column gap-1">
               <div class="pw-rule" id="forgotPwLen"><i class="bi bi-circle"></i>At least 8 characters</div>
               <div class="pw-rule" id="forgotPwLetter"><i class="bi bi-circle"></i>Includes letters (A-Z or a-z)</div>
               <div class="pw-rule" id="forgotPwNumber"><i class="bi bi-circle"></i>Includes numbers (0-9)</div>
-              <div class="pw-rule" id="forgotPwSpecial"><i class="bi bi-circle"></i>Includes a special character (!@#$%^&amp;*)</div>
+              <div class="pw-rule" id="forgotPwSpecial"><i class="bi bi-circle"></i>Includes a special character
+                (!@#$%^&amp;*)</div>
               <div class="pw-rule" id="forgotPwMatch"><i class="bi bi-circle"></i>Passwords match</div>
             </div>
           </div>
@@ -679,13 +678,15 @@
   </div>
 
   <!-- Triage Offcanvas Drawer -->
-  <div class="offcanvas offcanvas-end" tabindex="-1" id="triageOffcanvas" aria-labelledby="triageOffcanvasLabel" style="width: min(760px, 100vw);">
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="triageOffcanvas" aria-labelledby="triageOffcanvasLabel"
+    style="width: min(760px, 100vw);">
     <div class="offcanvas-header border-bottom d-flex align-items-center justify-content-between gap-3">
       <div class="min-w-0">
         <h2 class="offcanvas-title fs-5 mb-0 tabular-nums" id="triageOffcanvasLabel">Work Request</h2>
         <div id="triageHeaderSub" class="text-muted-cc text-truncate"></div>
       </div>
-      <a id="triagePrintLink" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm flex-shrink-0 ms-auto">
+      <a id="triagePrintLink" href="#" target="_blank" rel="noopener"
+        class="btn btn-primary btn-sm flex-shrink-0 ms-auto">
         <i class="bi bi-printer me-1"></i>Print Official Form
       </a>
     </div>
@@ -730,9 +731,9 @@
           <div class="col-12">
             <div class="text-muted-cc mb-1">Attached Site Photo</div>
             <a id="triagePhotoLink" href="#" target="_blank" rel="noopener" class="d-block">
-              <img id="triagePhotoImg" src="" alt="Attached site photo" class="photo-preview-img" style="max-height: 280px;" />
+              <img id="triagePhotoImg" src="" alt="Attached site photo" class="photo-preview-img"
+                style="max-height: 280px;" />
             </a>
-            <div class="text-muted-cc mt-1" style="font-size: 0.8125rem;">Click image to inspect full resolution.</div>
           </div>
         </div>
       </div>
@@ -751,7 +752,8 @@
         <div class="row g-3 mb-3">
           <div class="col-sm-6">
             <label for="triagePersonnelNeeded" class="form-label">No. of Personnel Needed</label>
-            <input type="number" min="1" max="100" id="triagePersonnelNeeded" class="form-control tabular-nums" placeholder="Defaults to checked count" />
+            <input type="number" min="1" max="100" id="triagePersonnelNeeded" class="form-control tabular-nums"
+              placeholder="Defaults to checked count" />
           </div>
           <div class="col-sm-6">
             <label for="triageMaterials" class="form-label">Availability of Materials</label>
@@ -765,7 +767,8 @@
 
         <div class="mb-3">
           <label for="triageAdminNotes" class="form-label">Admin / On-Hold Notes</label>
-          <textarea id="triageAdminNotes" class="form-control" rows="2" placeholder="Optional notes (shown on tracker if placed On Hold, e.g. awaiting replacement breaker)"></textarea>
+          <textarea id="triageAdminNotes" class="form-control" rows="2"
+            placeholder="Optional notes (shown on tracker if placed On Hold, e.g. awaiting replacement breaker)"></textarea>
         </div>
 
         <!-- Action Buttons (Contextual by Ticket Status) -->
@@ -789,8 +792,10 @@
 
         <!-- Expandable Reject Reason Form -->
         <div id="triageRejectBox" class="cc-panel-subtle p-3 mt-3 border-danger d-none">
-          <label for="triageRejectReason" class="form-label text-danger">Rejection Reason (visible on Public Tracker) <span class="text-danger">*</span></label>
-          <textarea id="triageRejectReason" class="form-control mb-2" rows="2" placeholder="State why this request is rejected (e.g. duplicate of WR-2026-001 or invalid submission)..."></textarea>
+          <label for="triageRejectReason" class="form-label text-danger">Rejection Reason (visible on Public Tracker)
+            <span class="text-danger">*</span></label>
+          <textarea id="triageRejectReason" class="form-control mb-2" rows="2"
+            placeholder="State why this request is rejected (e.g. duplicate of WR-2026-001 or invalid submission)..."></textarea>
           <div class="d-flex gap-2">
             <button type="button" id="btnConfirmReject" class="btn btn-danger btn-sm">Confirm Rejection</button>
             <button type="button" id="btnCancelReject" class="btn btn-outline-secondary btn-sm">Cancel</button>
@@ -799,10 +804,13 @@
 
         <!-- Expandable Admin Complete Form -->
         <div id="triageCompleteBox" class="cc-panel-subtle p-3 mt-3 border-success d-none">
-          <label for="triageCompleteRemarks" class="form-label text-success">Completion Remarks <span class="text-muted-cc fw-normal">(optional)</span></label>
-          <textarea id="triageCompleteRemarks" class="form-control mb-2" rows="2" placeholder="Optional remarks about the completed work..."></textarea>
+          <label for="triageCompleteRemarks" class="form-label text-success">Completion Remarks <span
+              class="text-muted-cc fw-normal">(optional)</span></label>
+          <textarea id="triageCompleteRemarks" class="form-control mb-2" rows="2"
+            placeholder="Optional remarks about the completed work..."></textarea>
           <div class="d-flex gap-2">
-            <button type="button" id="btnConfirmAdminComplete" class="btn btn-success btn-sm">Confirm Completion</button>
+            <button type="button" id="btnConfirmAdminComplete" class="btn btn-success btn-sm">Confirm
+              Completion</button>
             <button type="button" id="btnCancelAdminComplete" class="btn btn-outline-secondary btn-sm">Cancel</button>
           </div>
         </div>
@@ -821,7 +829,8 @@
         <p class="cc-alert-message" id="triageWarningMessage">
           Assign at least one maintenance personnel before approving this work request.
         </p>
-        <button type="button" id="triageWarningActionBtn" class="btn btn-primary w-100 cc-alert-action" data-bs-dismiss="modal">
+        <button type="button" id="triageWarningActionBtn" class="btn btn-primary w-100 cc-alert-action"
+          data-bs-dismiss="modal">
           Select Personnel
         </button>
       </div>
@@ -845,7 +854,8 @@
               <input type="text" class="form-control" id="pFirstName" placeholder="e.g. Roberto" required />
             </div>
             <div class="col-sm-6">
-              <label for="pMiddleName" class="form-label">Middle Name <span class="text-muted-cc fw-normal">(optional)</span></label>
+              <label for="pMiddleName" class="form-label">Middle Name <span
+                  class="text-muted-cc fw-normal">(optional)</span></label>
               <input type="text" class="form-control" id="pMiddleName" placeholder="e.g. M." />
             </div>
             <div class="col-12">
@@ -854,15 +864,19 @@
             </div>
             <div class="col-12">
               <label for="pPhone" class="form-label">Phone Number <span class="text-danger">*</span></label>
-              <input type="tel" class="form-control tabular-nums" id="pPhone" placeholder="+639XXXXXXXXX" required />
-              <div class="form-text">Used for one-time SMS OTP account activation and job dispatch alerts.</div>
+              <div class="input-group cc-phone-group">
+                <span class="input-group-text cc-phone-prefix tabular-nums">+63</span>
+                <input type="tel" inputmode="numeric" maxlength="10" data-ph-phone class="form-control tabular-nums"
+                  id="pPhone" placeholder="9XXXXXXXXX" required />
+              </div>
             </div>
             <div class="col-12">
               <label class="form-label d-block">Specialization(s) <span class="text-danger">*</span></label>
               <div id="pSpecGroup" class="p-2 rounded border">
                 <div class="d-flex flex-column gap-2 mb-2">
                   <div class="form-check">
-                    <input class="form-check-input p-spec-check" type="checkbox" value="Electrical" id="specElectrical" />
+                    <input class="form-check-input p-spec-check" type="checkbox" value="Electrical"
+                      id="specElectrical" />
                     <label class="form-check-label" for="specElectrical">Electrical</label>
                   </div>
                   <div class="form-check">
@@ -870,7 +884,8 @@
                     <label class="form-check-label" for="specPlumbing">Plumbing</label>
                   </div>
                   <div class="form-check">
-                    <input class="form-check-input p-spec-check" type="checkbox" value="Repair and Maintenance" id="specRepair" />
+                    <input class="form-check-input p-spec-check" type="checkbox" value="Repair and Maintenance"
+                      id="specRepair" />
                     <label class="form-check-label" for="specRepair">Repair and Maintenance</label>
                   </div>
                   <div class="form-check">
@@ -878,24 +893,26 @@
                     <label class="form-check-label" for="specOthers">Others</label>
                   </div>
                 </div>
-                <div>
-                  <label for="pCustomSpec" class="form-label mb-1" style="font-size: 0.8125rem;">Other specialization (if not listed above)</label>
-                  <input
-                    type="text"
-                    class="form-control form-control-sm"
-                    id="pCustomSpec"
-                    placeholder="e.g. Carpentry, Welding, Aircon Repair"
-                  />
+                <div id="pCustomSpecWrap" class="mt-2 d-none">
+                  <label for="pCustomSpec" class="form-label mb-1" style="font-size: 0.8125rem;">
+                    Other specialization <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control form-control-sm" id="pCustomSpec"
+                    placeholder="e.g. Carpentry, Welding, Aircon Repair" />
                 </div>
               </div>
             </div>
             <div class="col-12 d-none" id="pStatusFieldWrap">
-              <label for="pStatus" class="form-label">Account Status</label>
-              <select id="pStatus" class="form-select">
-                <option value="pending_activation">Pending Activation</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
+              <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded border bg-light">
+                <label class="form-label mb-0" for="pStatusToggle">Account Status</label>
+                <div class="d-flex align-items-center gap-2">
+                  <span id="pStatusBadge" class="status-pill status-active">Active</span>
+                  <div class="form-check form-switch m-0">
+                    <input class="form-check-input cc-status-switch" type="checkbox" role="switch" id="pStatusToggle"
+                      checked />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -908,7 +925,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/assets/js/api.js?v=2.49"></script>
-  <script src="/assets/js/admin.js?v=2.49"></script>
+  <script src="/assets/js/api.js?v=2.70"></script>
+  <script src="/assets/js/admin.js?v=2.71"></script>
 </body>
+
 </html>

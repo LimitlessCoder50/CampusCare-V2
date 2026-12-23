@@ -73,11 +73,17 @@ def _clean_specializations(values: list[str]) -> list[str]:
                 deduped.append(spec)
     if not deduped:
         raise ValueError("Select or enter at least one specialization.")
+    standard_lower = {"electrical", "plumbing", "repair and maintenance", "others"}
+    if "others" in seen_lower and not any(s.lower() not in standard_lower for s in deduped):
+        raise ValueError("Please specify the other specialization when 'Others' is selected.")
+    deduped = [s for s in deduped if s.lower() != "others"]
+    if not deduped:
+        raise ValueError("Select or enter at least one specialization.")
     return deduped
 
 
 class AdminLoginRequest(BaseModel):
-    email: str = Field(..., min_length=3, max_length=254)
+    email: str = Field(..., min_length=1, max_length=254)
     password: str = Field(..., min_length=1, max_length=200)
 
     @field_validator("email")
@@ -202,11 +208,20 @@ class AdminTestSmsRequest(BaseModel):
         return cleaned or None
 
 
+def _clean_personnel_phone(v: str) -> str:
+    compact = re.sub(r"[\s\-\(\)\.]+", "", (v or "").strip())
+    if len(compact) < 12:
+        raise ValueError("Phone number must be at least 12 characters long (e.g. +639XXXXXXXXX).")
+    if not is_valid_phone(compact):
+        raise ValueError("Enter a valid Philippine mobile number (e.g. +639XXXXXXXXX).")
+    return normalize_phone(compact)
+
+
 class PersonnelCreateRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=80)
     middle_name: str | None = Field(default=None, max_length=80)
     last_name: str = Field(..., min_length=1, max_length=80)
-    phone_number: str = Field(..., min_length=10, max_length=24)
+    phone_number: str = Field(..., min_length=12, max_length=24)
     specializations: list[str] = Field(..., min_length=1)
     sort_order: int = Field(default=100, ge=1, le=9999)
 
@@ -228,9 +243,7 @@ class PersonnelCreateRequest(BaseModel):
     @field_validator("phone_number")
     @classmethod
     def clean_phone(cls, v: str) -> str:
-        if not is_valid_phone(v):
-            raise ValueError("Enter a valid Philippine mobile number (e.g. 09171234567).")
-        return normalize_phone(v)
+        return _clean_personnel_phone(v)
 
     @field_validator("specializations")
     @classmethod
@@ -242,9 +255,9 @@ class PersonnelUpdateRequest(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=80)
     middle_name: str | None = Field(default=None, max_length=80)
     last_name: str | None = Field(default=None, min_length=1, max_length=80)
-    phone_number: str | None = Field(default=None, min_length=10, max_length=24)
+    phone_number: str | None = Field(default=None, min_length=12, max_length=24)
     specializations: list[str] | None = None
-    status: Literal["pending_activation", "active", "inactive"] | None = None
+    status: Literal["active", "inactive"] | None = None
     sort_order: int | None = Field(default=None, ge=1, le=9999)
 
     @field_validator("first_name")
@@ -265,11 +278,7 @@ class PersonnelUpdateRequest(BaseModel):
     @field_validator("phone_number")
     @classmethod
     def clean_phone(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        if not is_valid_phone(v):
-            raise ValueError("Enter a valid Philippine mobile number (e.g. 09171234567).")
-        return normalize_phone(v)
+        return None if v is None else _clean_personnel_phone(v)
 
     @field_validator("specializations")
     @classmethod
@@ -352,7 +361,7 @@ class PersonnelMaterialsUpdateRequest(BaseModel):
 
 
 class PersonnelLoginRequest(BaseModel):
-    phone_number: str = Field(..., min_length=10, max_length=24)
+    phone_number: str = Field(..., min_length=1, max_length=32)
     password: str = Field(..., min_length=1, max_length=200)
 
     @field_validator("phone_number")

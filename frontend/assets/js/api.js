@@ -37,6 +37,8 @@ window.CampusCare = (function () {
       if (data && typeof data === "object") {
         if (typeof data.detail === "string") {
           message = data.detail;
+        } else if (data.detail && typeof data.detail === "object" && typeof data.detail.message === "string") {
+          message = data.detail.message;
         } else if (Array.isArray(data.detail) && data.detail.length > 0) {
           message = data.detail
             .map((err) => {
@@ -114,12 +116,33 @@ window.CampusCare = (function () {
     return `${h}:${m} ${suffix}`;
   }
 
+  function parseRequestTypes(req) {
+    if (!req) return [];
+    const order = ["Electrical", "Plumbing", "Repair and Maintenance", "Others"];
+    const canonical = Object.fromEntries(order.map((t) => [t.toLowerCase(), t]));
+    const source = Array.isArray(req.request_types)
+      ? req.request_types
+      : typeof req === "string"
+      ? [req]
+      : [req.request_type];
+    const found = new Set();
+    source.forEach((entry) => {
+      String(entry || "")
+        .split(",")
+        .forEach((part) => {
+          const canon = canonical[part.trim().toLowerCase()];
+          if (canon) found.add(canon);
+        });
+    });
+    return order.filter((t) => found.has(t));
+  }
+
   function formatRequestType(req) {
     if (!req) return "";
-    if (req.request_type === "Others" && req.request_type_other) {
-      return `Others (${req.request_type_other})`;
-    }
-    return req.request_type || "";
+    const types = parseRequestTypes(req);
+    const other = String(req.request_type_other || "").trim();
+    if (!types.length) return String(req.request_type || "").trim();
+    return types.map((t) => (t === "Others" && other ? `Others (${other})` : t)).join(", ");
   }
 
   function formatName(person) {
@@ -129,6 +152,13 @@ window.CampusCare = (function () {
       .filter((p) => p && String(p).trim())
       .map((p) => String(p).trim())
       .join(" ");
+  }
+
+  function formatSpecializations(specs) {
+    if (!Array.isArray(specs)) return [];
+    return specs
+      .map((s) => String(s || "").trim())
+      .filter((s) => s && s.toLowerCase() !== "others");
   }
 
   function sanitizeText(val) {
@@ -162,6 +192,39 @@ window.CampusCare = (function () {
     if (firstInvalid) firstInvalid.focus();
     return !firstInvalid;
   }
+
+  function sanitizePhLocalPhone(raw) {
+    let digits = String(raw || "").replace(/\D/g, "");
+    if (digits.startsWith("639")) digits = digits.slice(2);
+    else if (digits.startsWith("0")) digits = digits.replace(/^0+/, "");
+    return digits.slice(0, 10);
+  }
+
+  function formatPhFullPhone(localRaw) {
+    const digits = sanitizePhLocalPhone(localRaw);
+    return digits ? `+63${digits}` : "";
+  }
+
+  function isValidPhLocalPhone(localRaw) {
+    return /^9\d{9}$/.test(sanitizePhLocalPhone(localRaw));
+  }
+
+  // DRY: enforce digits-only max 10 chars (9XXXXXXXXX) on all [data-ph-phone] fields
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (!el || !el.hasAttribute || !el.hasAttribute("data-ph-phone")) return;
+    const cleaned = sanitizePhLocalPhone(el.value);
+    if (el.value !== cleaned) el.value = cleaned;
+  });
+
+  document.addEventListener("paste", (e) => {
+    const el = e.target;
+    if (!el || !el.hasAttribute || !el.hasAttribute("data-ph-phone")) return;
+    e.preventDefault();
+    const pasted = (e.clipboardData || window.clipboardData).getData("text");
+    el.value = sanitizePhLocalPhone(pasted);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
   // DRY: clear red validation highlight immediately when user types or selects
   document.addEventListener("input", (e) => {
@@ -274,10 +337,20 @@ window.CampusCare = (function () {
   }
 
   // DRY: shared 6-box single-digit OTP input controller (used by Admin & Personnel portals)
-  function createOtpInputGroup(containerSelector) {
+  function createOtpInputGroup(containerSelector, errorSelector = null) {
     const inputs = Array.from(document.querySelectorAll(`${containerSelector} .otp-digit-input`));
+    const errorEl = errorSelector ? document.querySelector(errorSelector) : null;
+
+    function clearError() {
+      clearFieldError(null, errorEl);
+    }
+
+    function showError(message) {
+      setFieldError(null, errorEl, message);
+    }
 
     function reset(disabled = false) {
+      clearError();
       inputs.forEach((inp) => {
         inp.value = "";
         inp.disabled = disabled;
@@ -316,6 +389,7 @@ window.CampusCare = (function () {
         const digit = inp.value.replace(/\D/g, "").slice(-1);
         inp.value = digit;
         inputs.forEach((b) => b.classList.remove("is-invalid"));
+        clearError();
         if (digit && idx < inputs.length - 1) inputs[idx + 1].focus();
       });
 
@@ -335,6 +409,7 @@ window.CampusCare = (function () {
         if (inp.disabled) return;
         const digits = (e.clipboardData || window.clipboardData).getData("text").replace(/\D/g, "").slice(0, inputs.length);
         if (!digits) return;
+        clearError();
         digits.split("").forEach((ch, offset) => {
           if (inputs[offset]) {
             inputs[offset].value = ch;
@@ -345,7 +420,7 @@ window.CampusCare = (function () {
       });
     });
 
-    return { inputs, reset, setLocked, markInvalid, getCode, highlightMissing };
+    return { inputs, reset, setLocked, markInvalid, getCode, highlightMissing, showError, clearError };
   }
 
   // DRY: reliable clipboard copy that works on both HTTPS and local HTTP/LAN origins
@@ -454,6 +529,79 @@ window.CampusCare = (function () {
     return { allOk: pwValid && matchOk, pwValid, matchOk };
   }
 
+  // DRY: shared sliding inactivity guard for authenticated portals (default 90 minutes)
+  function createInactivityGuard({ timeoutMinutes = 90, refreshIntervalMinutes = 15, onRefresh, onTimeout }) {
+    let active = false;
+    let timeoutMs = Math.max(1, Number(timeoutMinutes) || 90) * 60 * 1000;
+    const refreshMs = Math.max(1, Number(refreshIntervalMinutes) || 15) * 60 * 1000;
+    let lastActivityAt = Date.now();
+    let lastServerTouchAt = Date.now();
+    let checkTimer = null;
+    let refreshing = false;
+
+    const EVENTS = ["pointerdown", "keydown", "scroll", "touchstart", "click"];
+
+    function triggerTimeout() {
+      stop();
+      if (typeof onTimeout === "function") onTimeout();
+    }
+
+    function onUserActivity() {
+      if (!active) return;
+      const now = Date.now();
+      if (now - lastActivityAt >= timeoutMs) {
+        triggerTimeout();
+        return;
+      }
+      lastActivityAt = now;
+      if (!refreshing && typeof onRefresh === "function" && now - lastServerTouchAt >= refreshMs) {
+        refreshing = true;
+        lastServerTouchAt = now;
+        Promise.resolve(onRefresh())
+          .catch(() => {})
+          .finally(() => {
+            refreshing = false;
+          });
+      }
+    }
+
+    function checkIdle() {
+      if (!active) return;
+      if (Date.now() - lastActivityAt >= timeoutMs) {
+        triggerTimeout();
+      }
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") checkIdle();
+    }
+
+    function start(customTimeoutMinutes) {
+      if (customTimeoutMinutes) {
+        timeoutMs = Math.max(1, Number(customTimeoutMinutes) || 90) * 60 * 1000;
+      }
+      stop();
+      active = true;
+      lastActivityAt = Date.now();
+      lastServerTouchAt = Date.now();
+      EVENTS.forEach((evt) => window.addEventListener(evt, onUserActivity, { passive: true }));
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      checkTimer = setInterval(checkIdle, 30000);
+    }
+
+    function stop() {
+      active = false;
+      if (checkTimer) {
+        clearInterval(checkTimer);
+        checkTimer = null;
+      }
+      EVENTS.forEach((evt) => window.removeEventListener(evt, onUserActivity));
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
+
+    return { start, stop };
+  }
+
   // DRY: shared countdown cooldown controller for OTP Resend buttons
   function createCooldownTimer(buttonEl, label = "Resend OTP") {
     let timer = null;
@@ -492,6 +640,61 @@ window.CampusCare = (function () {
     return { start, stop };
   }
 
+  // DRY: inline per-field error highlight + shake helper (used by all login & password forms)
+  function setFieldError(inputEl, errorEl, message) {
+    if (inputEl) inputEl.classList.add("is-invalid");
+    if (errorEl) {
+      if (message) errorEl.textContent = message;
+      errorEl.classList.remove("d-none", "cc-shake");
+      void errorEl.offsetWidth; // restart shake animation on repeated attempts
+      errorEl.classList.add("cc-shake");
+    }
+  }
+
+  function clearFieldError(inputEl, errorEl) {
+    if (inputEl) inputEl.classList.remove("is-invalid");
+    if (errorEl) {
+      errorEl.classList.add("d-none");
+      errorEl.classList.remove("cc-shake");
+    }
+  }
+
+  function bindFieldErrorClear(pairs) {
+    pairs.forEach(([inputEl, errorEl]) => {
+      if (!inputEl || !errorEl) return;
+      inputEl.addEventListener("input", () => clearFieldError(inputEl, errorEl));
+    });
+  }
+
+  function validatePasswordFields(pwInput, pwErrEl, confirmInput, confirmErrEl, prefix) {
+    const { allOk, pwValid, matchOk } = evaluatePasswordChecklist(pwInput, confirmInput, prefix);
+    const pw = pwInput ? pwInput.value : "";
+    const confirm = confirmInput ? confirmInput.value : "";
+    let firstInvalid = null;
+
+    if (!pw) {
+      setFieldError(pwInput, pwErrEl, "Enter a new password");
+      firstInvalid = pwInput;
+    } else if (!pwValid) {
+      setFieldError(pwInput, pwErrEl, "Password does not meet requirements");
+      firstInvalid = pwInput;
+    } else {
+      clearFieldError(pwInput, pwErrEl);
+    }
+
+    if (!confirm) {
+      setFieldError(confirmInput, confirmErrEl, "Confirm your password");
+      if (!firstInvalid) firstInvalid = confirmInput;
+    } else if (!matchOk) {
+      setFieldError(confirmInput, confirmErrEl, "Passwords do not match");
+      if (!firstInvalid) firstInvalid = confirmInput;
+    } else {
+      clearFieldError(confirmInput, confirmErrEl);
+    }
+
+    return { allOk, firstInvalid };
+  }
+
   return {
     escapeHtml,
     apiFetch,
@@ -500,17 +703,27 @@ window.CampusCare = (function () {
     formatDate,
     formatDateTime,
     formatTime,
+    parseRequestTypes,
     formatRequestType,
     formatName,
+    formatSpecializations,
     formatDuration,
     sanitizeText,
+    sanitizePhLocalPhone,
+    formatPhFullPhone,
+    isValidPhLocalPhone,
     capitalizeName,
     capitalizeFirst,
     validateRequiredFields,
+    setFieldError,
+    clearFieldError,
+    bindFieldErrorClear,
+    validatePasswordFields,
     calculateDurationPreview,
     createOtpInputGroup,
     evaluatePasswordChecklist,
     createCooldownTimer,
+    createInactivityGuard,
     copyTextToClipboard,
     compressImageFile,
     showToast,

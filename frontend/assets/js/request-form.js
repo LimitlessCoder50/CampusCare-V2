@@ -20,7 +20,8 @@
   const formWorkspace = document.getElementById("formWorkspace");
   const confirmationView = document.getElementById("confirmationView");
 
-  const typeRadios = document.querySelectorAll('input[name="request_type"]');
+  const typeCheckboxes = document.querySelectorAll('input[name="request_type"]');
+  const typeOthersCb = document.getElementById("typeOthers");
   const otherTypeGroup = document.getElementById("otherTypeGroup");
   const otherTypeInput = document.getElementById("requestTypeOther");
 
@@ -62,12 +63,12 @@
     errorAlert.textContent = "";
   }
 
-  // Toggle "Others" specify input
+  // Toggle "Others" specify input (multi-select checkboxes)
   const typeGrid = document.querySelector(".type-option-grid");
-  typeRadios.forEach((radio) => {
-    radio.addEventListener("change", () => {
+  typeCheckboxes.forEach((cb) => {
+    cb.addEventListener("change", () => {
       if (typeGrid) typeGrid.classList.remove("cc-field-invalid");
-      const isOthers = radio.value === "Others" && radio.checked;
+      const isOthers = Boolean(typeOthersCb && typeOthersCb.checked);
       otherTypeGroup.classList.toggle("d-none", !isOthers);
       otherTypeInput.required = isOthers;
       if (!isOthers) {
@@ -180,15 +181,16 @@
     const locationEl = document.getElementById("location");
     const descEl = document.getElementById("descriptionOfWork");
 
-    const selectedType = document.querySelector('input[name="request_type"]:checked');
+    const selectedTypes = Array.from(document.querySelectorAll('input[name="request_type"]:checked')).map((el) => el.value);
+    const hasOthers = selectedTypes.includes("Others");
     const reqFields = [officeEl, firstEl, lastEl, locationEl, descEl, dateStartEl, dateFinishEl];
-    if (selectedType && selectedType.value === "Others") reqFields.push(otherTypeInput);
+    if (hasOthers) reqFields.push(otherTypeInput);
 
     const fieldsValid = validateRequiredFields(reqFields);
-    if (typeGrid) typeGrid.classList.toggle("cc-field-invalid", !selectedType);
+    if (typeGrid) typeGrid.classList.toggle("cc-field-invalid", selectedTypes.length === 0);
     photoDropzone.classList.toggle("cc-field-invalid", !selectedFile);
 
-    if (!fieldsValid || !selectedType || !selectedFile) {
+    if (!fieldsValid || selectedTypes.length === 0 || !selectedFile) {
       return;
     }
     if (dateFinishEl.value < dateStartEl.value) {
@@ -213,7 +215,13 @@
     const cleanLast = capitalizeName(lastEl.value);
     const cleanLocation = capitalizeFirst(locationEl.value);
     const cleanDesc = descEl.value.replace(/[<>]/g, "").trim();
-    const cleanOther = selectedType.value === "Others" ? capitalizeFirst(otherTypeInput.value) : "";
+    const cleanOther = hasOthers
+      ? otherTypeInput.value
+          .split(",")
+          .map((part) => capitalizeFirst(part))
+          .filter(Boolean)
+          .join(", ")
+      : "";
 
     firstEl.value = cleanFirst;
     middleEl.value = cleanMiddle;
@@ -225,8 +233,8 @@
     formData.append("requester_first_name", cleanFirst);
     if (cleanMiddle) formData.append("requester_middle_name", cleanMiddle);
     formData.append("requester_last_name", cleanLast);
-    formData.append("request_type", selectedType.value);
-    if (selectedType.value === "Others") {
+    selectedTypes.forEach((t) => formData.append("request_type", t));
+    if (hasOthers) {
       formData.append("request_type_other", cleanOther);
     }
     formData.append("location", cleanLocation);
