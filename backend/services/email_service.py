@@ -76,13 +76,22 @@ def send_email_message(
             ]
         }
         try:
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=15.0) as client:
                 resp = client.post(
                     "https://api.mailjet.com/v3.1/send",
                     auth=(settings.MAILJET_API_KEY, settings.MAILJET_API_SECRET),
                     json=payload,
                 )
-            status = "sent" if 200 <= resp.status_code < 300 else "failed"
+            msg_ok = 200 <= resp.status_code < 300
+            if msg_ok:
+                try:
+                    mj_data = resp.json()
+                    first_msg = (mj_data.get("Messages") or [{}])[0]
+                    if str(first_msg.get("Status") or "").lower() not in ("", "success"):
+                        msg_ok = False
+                except ValueError:
+                    pass
+            status = "sent" if msg_ok else "failed"
             detail = f"HTTP {resp.status_code}: {resp.text[:300]}"
             _record_email_log(work_request_id, recipient_email, subject, "mailjet", status, detail)
             return {"provider": "mailjet", "status": status, "detail": detail}

@@ -50,11 +50,17 @@ def send_sms(
         elif mode == "basic" and settings.SMS_GATEWAY_USERNAME:
             auth = (settings.SMS_GATEWAY_USERNAME, settings.SMS_GATEWAY_PASSWORD)
 
-        if settings.SMS_GATEWAY_PAYLOAD_FORMAT == "simple":
+        fmt = settings.SMS_GATEWAY_PAYLOAD_FORMAT
+        if fmt == "simple":
             payload: dict[str, Any] = {"to": e164_phone, "message": message}
-        else:
-            # Compatible with Android SMS Gateway (capcom6 / local LAN Android gateway)
+        elif fmt == "legacy":
             payload = {"phoneNumbers": [e164_phone], "message": message}
+        else:
+            # Official Android SMS Gateway v1 Cloud & Local Server schema (capcom6 / api.sms-gate.app)
+            payload = {
+                "phoneNumbers": [e164_phone],
+                "textMessage": {"text": message},
+            }
 
         if settings.SMS_SIM_NUMBER is not None:
             payload["simNumber"] = settings.SMS_SIM_NUMBER

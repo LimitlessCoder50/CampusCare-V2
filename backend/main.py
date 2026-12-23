@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -78,12 +78,16 @@ app.include_router(personnel.router)
 
 
 @app.get("/health", tags=["System"])
-def health_check() -> dict[str, str]:
+def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
         "app": "CampusCare V2",
+        "env": settings.APP_ENV,
         "db_mode": "supabase_postgres" if settings.is_postgres else "local_sqlite_demo",
         "storage_mode": "supabase_storage" if settings.uses_supabase_storage else "local_uploads",
+        "email_mode": settings.email_mode,
+        "sms_mode": settings.sms_mode,
+        "sms_sim_number": settings.SMS_SIM_NUMBER,
     }
 
 
@@ -137,4 +141,6 @@ if __name__ == "__main__":
         host=settings.APP_HOST,
         port=settings.APP_PORT,
         reload=not settings.is_production,
+        proxy_headers=True,
+        forwarded_allow_ips="*",
     )

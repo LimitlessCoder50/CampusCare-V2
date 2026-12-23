@@ -150,7 +150,13 @@ def set_auth_cookie(response: Response, cookie_name: str, token: str) -> None:
 
 
 def clear_auth_cookie(response: Response, cookie_name: str) -> None:
-    response.delete_cookie(key=cookie_name, path="/", samesite="lax")
+    response.delete_cookie(
+        key=cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+    )
 
 
 def get_current_admin(request: Request) -> dict[str, Any]:
