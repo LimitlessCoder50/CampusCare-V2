@@ -1,0 +1,438 @@
+/* Official EVSU-OC MESO Work Request Form — Screen & @media print Styles */
+
+:root {
+  --form-ink: #111111;
+  --form-border: #1A1A1A;
+  --form-maroon: #800000;
+  --form-red-notice: #C41230;
+  --form-tint: #F3F4F6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #E6E9EE;
+  color: var(--form-ink);
+  font-family: "Times New Roman", "Liberation Serif", Georgia, serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Screen-only control bar */
+.print-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: #161B22;
+  color: #FFFFFF;
+  padding: 0.7rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+}
+
+.print-toolbar a,
+.print-toolbar button {
+  font-family: inherit;
+}
+
+.toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #FFFFFF;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.toolbar-btn-primary {
+  background: var(--form-maroon);
+  border-color: var(--form-maroon);
+}
+
+.toolbar-btn-primary:hover {
+  background: #5C0D1B;
+}
+
+.print-stage {
+  padding: 1.5rem 1rem 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+/* A4 Paper Sheet */
+.paper-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  background: #FFFFFF;
+  padding: 12mm 14mm;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16);
+  position: relative;
+}
+
+/* Official University Header */
+.official-header {
+  display: grid;
+  grid-template-columns: 74px 1fr 78px;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 2.2px solid var(--form-maroon);
+}
+
+.seal-placeholder {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seal-placeholder img {
+  width: 70px;
+  height: 70px;
+  object-fit: contain;
+  display: block;
+}
+
+.header-center {
+  text-align: center;
+  line-height: 1.2;
+}
+
+.header-republic {
+  font-size: 9.5pt;
+  letter-spacing: 0.02em;
+}
+
+.header-university {
+  font-size: 13pt;
+  font-weight: 700;
+  color: var(--form-maroon);
+  letter-spacing: 0.03em;
+  margin-top: 1px;
+}
+
+.header-campus {
+  font-size: 11pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.header-address {
+  font-size: 9pt;
+  font-style: italic;
+}
+
+.office-banner {
+  text-align: center;
+  margin-top: 7px;
+  margin-bottom: 8px;
+}
+
+.office-name {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.form-title {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+
+/* Control Metadata Row */
+.control-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 8.8pt;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  background: var(--form-tint);
+  border: 1px solid var(--form-border);
+}
+
+/* Formal Grid Tables */
+.form-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 9pt;
+  margin-bottom: 7px;
+}
+
+.form-table th,
+.form-table td {
+  border: 1px solid var(--form-border);
+  padding: 5px 7px;
+  vertical-align: top;
+}
+
+.field-label {
+  font-weight: 700;
+  font-size: 8pt;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #222222;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.field-value {
+  font-size: 9.5pt;
+  font-weight: 400;
+  color: #000000;
+  min-height: 14px;
+}
+
+.section-bar {
+  background: #ECEFF3;
+  font-weight: 700;
+  font-size: 8.5pt;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 7px !important;
+}
+
+/* Printed Checkboxes */
+.checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.cb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9pt;
+}
+
+.cb-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border: 1.2px solid #000000;
+  font-size: 10pt;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  background: #FFFFFF;
+}
+
+.cb-box.is-checked {
+  background: #111111;
+  color: #FFFFFF;
+}
+
+.other-underline {
+  display: inline-block;
+  min-width: 130px;
+  border-bottom: 1px solid #000000;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.description-box {
+  min-height: 54px;
+  white-space: pre-wrap;
+  line-height: 1.4;
+}
+
+/* 13-Person Maintenance Personnel Grid */
+.personnel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-left: 1px solid var(--form-border);
+  border-top: 1px solid var(--form-border);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 8.3pt;
+  margin-bottom: 7px;
+}
+
+.personnel-cell {
+  border-right: 1px solid var(--form-border);
+  border-bottom: 1px solid var(--form-border);
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+}
+
+.personnel-cell.is-assigned {
+  background-color: #FBF1F3;
+  font-weight: 700;
+}
+
+.personnel-num {
+  color: #444444;
+  font-size: 7.8pt;
+  min-width: 16px;
+}
+
+.personnel-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Official Red Notice Line */
+.red-notice-line {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 8.3pt;
+  font-weight: 700;
+  color: var(--form-red-notice) !important;
+  text-align: center;
+  border: 1px solid var(--form-red-notice);
+  background: #FFF6F7;
+  padding: 5px 8px;
+  margin: 7px 0 9px;
+  line-height: 1.35;
+}
+
+/* Official Signatory Blocks */
+.signatories-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 6px;
+  margin-bottom: 10px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.signatory-box {
+  border: 1px solid var(--form-border);
+  padding: 8px 12px 10px;
+  text-align: center;
+}
+
+.signatory-heading {
+  font-size: 8.2pt;
+  text-align: left;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.signatory-stamp {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.2pt;
+  font-weight: 700;
+  color: #065F46;
+  margin-bottom: 4px;
+}
+
+.signatory-line {
+  border-top: 1px solid #000000;
+  padding-top: 4px;
+  font-size: 9.8pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.signatory-role {
+  font-size: 8.3pt;
+  color: #222222;
+  margin-top: 1px;
+}
+
+.form-footer-note {
+  margin-top: 6px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 7.5pt;
+  color: #555555;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Optional Photo Attachment Page */
+.photo-sheet {
+  page-break-before: always;
+  break-before: page;
+}
+
+.photo-sheet.is-hidden {
+  display: none;
+}
+
+.attachment-photo {
+  width: 100%;
+  max-height: 205mm;
+  object-fit: contain;
+  border: 1px solid var(--form-border);
+  background: #FAFAFA;
+}
+
+.loading-banner {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  background: #FFFFFF;
+  border: 1px solid #CBD2DC;
+  border-radius: 8px;
+  padding: 2rem;
+  max-width: 560px;
+  text-align: center;
+}
+
+/* Print Media Rules */
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-stage {
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  .paper-sheet {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 2mm 4mm !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  .red-notice-line {
+    color: #C41230 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

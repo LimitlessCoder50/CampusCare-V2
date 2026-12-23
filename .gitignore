@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+backend/campuscare_demo.db
+backend/campuscare_demo.db-journal
+backend/campuscare_demo.db-wal
+backend/campuscare_demo.db-shm
+backend/uploads/*
+!backend/uploads/.gitkeep
+.DS_Store

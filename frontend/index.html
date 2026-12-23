@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusCare V2 | EVSU-OC MESO Work Request Form</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=2.45" />
+</head>
+<body>
+  <header class="cc-navbar sticky-top">
+    <nav class="navbar navbar-expand-md py-0">
+      <div class="container">
+        <a class="cc-brand" href="/">
+          <span class="cc-brand-seal" aria-hidden="true"></span>
+          <span>
+            <span class="cc-brand-title">CampusCare V2</span>
+            <span class="cc-brand-sub">Work Request</span>
+          </span>
+        </a>
+        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+          <ul class="navbar-nav ms-auto align-items-md-center gap-1 mt-2 mt-md-0">
+            <li class="nav-item"><a class="nav-link cc-nav-link active" href="/">Submit Request</a></li>
+            <li class="nav-item"><a class="nav-link cc-nav-link" href="/track">Track Request</a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="py-3 py-md-4">
+    <div class="container" style="max-width: 840px;">
+      <!-- Confirmation State (shown after successful submission) -->
+      <section id="confirmationView" class="d-none">
+        <div class="cc-panel p-4 p-md-5 mx-auto" style="max-width: 720px;">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: #D1FAE5; color: #065F46;">
+              <i class="bi bi-check-lg fs-4"></i>
+            </div>
+            <div>
+              <h2 class="mb-0">Work request submitted</h2>
+              <p class="text-muted-cc mb-0">Your request is now queued for MESO Admin triage and dispatch.</p>
+            </div>
+          </div>
+
+          <div class="tracking-code-box my-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+            <div>
+              <div class="text-muted-cc">Save your tracking code</div>
+              <div id="confirmTrackingCode" class="tracking-code-value tabular-nums">WR-2026-000</div>
+            </div>
+            <button type="button" id="copyCodeBtn" class="btn btn-outline-primary">
+              <i class="bi bi-clipboard me-1"></i>Copy code
+            </button>
+          </div>
+
+          <div id="confirmSummary" class="row g-3 mb-4 small"></div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <a id="trackNowLink" href="/track" class="btn btn-primary">
+              <i class="bi bi-search me-1"></i>Track request status
+            </a>
+            <button type="button" id="submitAnotherBtn" class="btn btn-outline-secondary">
+              Submit another request
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Work Request Form Workspace -->
+      <section id="formWorkspace">
+        <form id="workRequestForm" class="cc-panel p-3 p-md-4" novalidate>
+              <div id="formErrorAlert" class="alert alert-danger d-none mb-4" role="alert"></div>
+
+              <!-- Requester Details -->
+              <h2 class="mb-3">Requester details</h2>
+              <div class="row g-3">
+                <div class="col-12">
+                  <label for="requestingOffice" class="form-label">Requesting Office / Department <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="requestingOffice"
+                    name="requesting_office"
+                    list="evsuOfficesList"
+                    placeholder="e.g. College of Engineering &amp; Technology"
+                    required
+                  />
+                  <datalist id="evsuOfficesList">
+                    <option value="Office of the Campus Director"></option>
+                    <option value="College of Engineering &amp; Technology"></option>
+                    <option value="College of Education"></option>
+                    <option value="College of Business &amp; Entrepreneurship"></option>
+                    <option value="College of Technology"></option>
+                    <option value="Office of Student Affairs and Services (OSAS)"></option>
+                    <option value="Registrar's Office"></option>
+                    <option value="Campus Library"></option>
+                    <option value="Finance &amp; Accounting Office"></option>
+                    <option value="Campus Clinic"></option>
+                    <option value="Guidance &amp; Counseling Office"></option>
+                  </datalist>
+                </div>
+                <div class="col-md-4">
+                  <label for="requesterFirstName" class="form-label">First Name <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="requesterFirstName"
+                    name="requester_first_name"
+                    placeholder="e.g. Juan"
+                    required
+                  />
+                </div>
+                <div class="col-md-4">
+                  <label for="requesterMiddleName" class="form-label">Middle Name <span class="text-muted-cc fw-normal">(optional)</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="requesterMiddleName"
+                    name="requester_middle_name"
+                    placeholder="e.g. Santos"
+                  />
+                </div>
+                <div class="col-md-4">
+                  <label for="requesterLastName" class="form-label">Last Name <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="requesterLastName"
+                    name="requester_last_name"
+                    placeholder="e.g. Dela Cruz"
+                    required
+                  />
+                </div>
+              </div>
+
+              <!-- Work Specifications -->
+              <div class="cc-section-divider">
+                <h2 class="mb-3">Work request details</h2>
+                <div class="mb-3">
+                  <label class="form-label d-block">Type of Request <span class="text-danger">*</span></label>
+                  <div class="type-option-grid" role="radiogroup" aria-label="Type of Request">
+                    <div>
+                      <input class="type-option-input" type="radio" name="request_type" id="typeElectrical" value="Electrical" required />
+                      <label class="type-option-label" for="typeElectrical">
+                        <i class="bi bi-lightning-charge"></i>Electrical
+                      </label>
+                    </div>
+                    <div>
+                      <input class="type-option-input" type="radio" name="request_type" id="typePlumbing" value="Plumbing" required />
+                      <label class="type-option-label" for="typePlumbing">
+                        <i class="bi bi-droplet"></i>Plumbing
+                      </label>
+                    </div>
+                    <div>
+                      <input class="type-option-input" type="radio" name="request_type" id="typeRepair" value="Repair and Maintenance" required />
+                      <label class="type-option-label" for="typeRepair">
+                        <i class="bi bi-wrench-adjustable"></i>Repair and Maintenance
+                      </label>
+                    </div>
+                    <div>
+                      <input class="type-option-input" type="radio" name="request_type" id="typeOthers" value="Others" required />
+                      <label class="type-option-label" for="typeOthers">
+                        <i class="bi bi-grid"></i>Others
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="otherTypeGroup" class="mb-3 d-none">
+                  <label for="requestTypeOther" class="form-label">Specify Type of Request <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="requestTypeOther"
+                    name="request_type_other"
+                    placeholder="e.g. Grounds clearing, Painting, Welding, Carpentry"
+                  />
+                </div>
+
+                <div class="mb-3">
+                  <label for="location" class="form-label">Location <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="location"
+                    name="location"
+                    placeholder="Building, floor, room number, or landmark"
+                    required
+                  />
+                </div>
+
+                <div class="mb-0">
+                  <label for="descriptionOfWork" class="form-label">Description of Work <span class="text-danger">*</span></label>
+                  <textarea
+                    class="form-control"
+                    id="descriptionOfWork"
+                    name="description_of_work"
+                    rows="3"
+                    placeholder="Describe the issue clearly so MESO technicians bring the right tools and materials."
+                    required
+                  ></textarea>
+                </div>
+              </div>
+
+              <!-- Schedule & Manpower -->
+              <div class="cc-section-divider">
+                <h2 class="mb-3">Target schedule and manpower</h2>
+                <div class="row g-3">
+                  <div class="col-sm-6">
+                    <label for="dateStart" class="form-label">Date Start <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control tabular-nums" id="dateStart" name="date_start" required />
+                  </div>
+                  <div class="col-sm-6">
+                    <label for="dateFinish" class="form-label">Date Finish <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control tabular-nums" id="dateFinish" name="date_finish" required />
+                  </div>
+                  <div class="col-sm-6 col-md-4">
+                    <label for="timeStart" class="form-label">Time Start <span class="text-muted-cc fw-normal">(optional)</span></label>
+                    <input type="time" class="form-control tabular-nums" id="timeStart" name="time_start" />
+                  </div>
+                  <div class="col-sm-6 col-md-4">
+                    <label for="timeFinish" class="form-label">Time Finish <span class="text-muted-cc fw-normal">(optional)</span></label>
+                    <input type="time" class="form-control tabular-nums" id="timeFinish" name="time_finish" />
+                  </div>
+                  <div class="col-md-4">
+                    <label for="timeDurationPreview" class="form-label">Time Duration of Project</label>
+                    <input
+                      type="text"
+                      class="form-control bg-light tabular-nums"
+                      id="timeDurationPreview"
+                      placeholder="Auto-calculated"
+                      readonly
+                    />
+                  </div>
+                  <div class="col-sm-6">
+                    <label for="personnelNeeded" class="form-label">No. of Personnel Needed <span class="text-muted-cc fw-normal">(optional)</span></label>
+                    <input
+                      type="number"
+                      class="form-control tabular-nums"
+                      id="personnelNeeded"
+                      name="personnel_needed"
+                      min="1"
+                      max="100"
+                      placeholder="Leave blank if unsure"
+                    />
+                  </div>
+                  <div class="col-sm-6">
+                    <label for="materialsAvailability" class="form-label">Availability of Materials</label>
+                    <select class="form-select" id="materialsAvailability" name="materials_availability">
+                      <option value="Not Applicable" selected>Not Applicable</option>
+                      <option value="Available">Available</option>
+                      <option value="Not Available">Not Available</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Photo Attachment -->
+              <div class="cc-section-divider">
+                <h2 class="mb-2">Photo attachment <span class="text-danger">*</span></h2>
+                <p class="text-muted-cc mb-3">
+                  Attach a clear photo of the issue. On mobile phones, tapping below opens your rear camera directly.
+                </p>
+
+                <input
+                  type="file"
+                  id="photoInput"
+                  name="photo"
+                  accept="image/*"
+                  capture="environment"
+                  class="d-none"
+                  required
+                />
+
+                <div id="photoDropzone" class="photo-dropzone" tabindex="0" role="button" aria-label="Capture or choose site photo">
+                  <div id="photoEmptyState">
+                    <i class="bi bi-camera fs-2" style="color: var(--evsu-maroon);"></i>
+                    <div class="fw-semibold mt-2">Take a photo or choose an image</div>
+                    <div class="text-muted-cc mt-1">JPEG, PNG, WEBP, or HEIC up to 10 MB</div>
+                  </div>
+                  <div id="photoPreviewState" class="d-none">
+                    <img id="photoPreviewImg" src="" alt="Selected issue photo preview" class="photo-preview-img mb-2" />
+                    <div class="d-flex align-items-center justify-content-between gap-2 text-start">
+                      <span id="photoFileMeta" class="text-muted-cc text-truncate"></span>
+                      <button type="button" id="replacePhotoBtn" class="btn btn-sm btn-outline-secondary">Change photo</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-4 pt-2 d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3">
+                <span class="text-muted-cc">Fields marked with <span class="text-danger">*</span> are required.</span>
+                <button type="submit" id="submitBtn" class="btn btn-primary px-4 py-2" style="min-height: 44px;">
+                  <span class="btn-label"><i class="bi bi-send me-1"></i>Submit Work Request</span>
+                  <span class="btn-spinner d-none"><span class="spinner-border spinner-border-sm me-2" role="status"></span>Submitting...</span>
+                </button>
+              </div>
+            </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="cc-footer mt-auto">
+    <div class="container text-center">
+      <span>Maintenance and Engineering Services Office (MESO)</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/assets/js/api.js?v=2.40"></script>
+  <script src="/assets/js/request-form.js?v=2.40"></script>
+</body>
+</html>

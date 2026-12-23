@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintenance Personnel Portal | CampusCare V2 (EVSU-OC MESO)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=2.46" />
+</head>
+<body>
+  <header class="personnel-navbar sticky-top">
+    <nav class="navbar py-2">
+      <div class="container" style="max-width: 760px;">
+        <a class="cc-brand" href="/personnel">
+          <span class="cc-brand-seal" aria-hidden="true"></span>
+          <span>
+            <span class="cc-brand-title">CampusCare V2</span>
+            <span class="cc-brand-sub">Maintenance</span>
+          </span>
+        </a>
+        <button type="button" id="personnelLogoutBtn" class="personnel-nav-signout d-none" aria-label="Sign Out" title="Sign Out">
+          <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+          <span class="d-none d-sm-inline">Sign Out</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="py-3 py-md-4">
+    <div class="container" style="max-width: 760px;">
+      <!-- Initial Session Check Loader (prevents Login screen flash on refresh) -->
+      <div id="personnelBootLoader" class="d-flex align-items-center justify-content-center" style="min-height: 60vh;">
+        <div class="spinner-border" style="color: var(--evsu-maroon);" role="status" aria-label="Loading"></div>
+      </div>
+
+      <!-- Auth Container (Login + One-Time OTP Activation — hidden until session checked) -->
+      <section id="personnelAuthView" class="mx-auto d-none" style="max-width: 480px;">
+        <div class="mb-4">
+          <h1 class="mb-1">Maintenance Personnel</h1>
+          <p class="text-muted-cc mb-0">Sign in with your registered mobile number or activate your account with a one-time SMS OTP.</p>
+        </div>
+
+        <div class="cc-panel p-4">
+          <!-- Mode Tabs -->
+          <ul class="nav nav-pills nav-fill mb-4 bg-light p-1 rounded" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active fw-semibold" id="tabLoginBtn" type="button" role="tab">Sign In</button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link fw-semibold" id="tabActivateBtn" type="button" role="tab">Activate Account</button>
+            </li>
+          </ul>
+
+          <div id="authAlert" class="alert d-none mb-3" role="alert"></div>
+
+          <!-- Sign In Form -->
+          <form id="personnelLoginForm">
+            <div class="mb-3">
+              <label for="loginPhone" class="form-label">Registered Phone Number</label>
+              <input
+                type="tel"
+                class="form-control tabular-nums"
+                id="loginPhone"
+                placeholder="+639XXXXXXXXX"
+                autocomplete="tel"
+                required
+              />
+            </div>
+            <div class="mb-4">
+              <label for="loginPassword" class="form-label">Password</label>
+              <div class="input-group">
+                <input
+                  type="password"
+                  class="form-control"
+                  id="loginPassword"
+                  placeholder="Enter your password"
+                  autocomplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary"
+                  data-toggle-password="loginPassword"
+                  aria-label="Show password"
+                  title="Show password"
+                >
+                  <i class="bi bi-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="text-end mt-2">
+                <button type="button" id="personnelForgotPasswordBtn" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">
+                  Forgot Password?
+                </button>
+              </div>
+            </div>
+            <button type="submit" id="loginSubmitBtn" class="btn btn-primary w-100 py-2">
+              Sign in to Dashboard
+            </button>
+            <div class="text-center mt-3">
+              <span class="text-muted-cc">First time logging in?</span>
+              <button type="button" id="switchToActivateLink" class="btn btn-link btn-sm p-0 ms-1 text-decoration-none fw-semibold">
+                Activate with SMS OTP
+              </button>
+            </div>
+          </form>
+
+          <!-- Activate Account / Forgot Password Flow (3 Steps — Shared & DRY) -->
+          <div id="activateWizard" class="d-none">
+            <!-- Step 1: Enter Phone Number -->
+            <form id="activateStep1Form" novalidate>
+              <h2 id="wizardStep1Title" class="mb-2">Step 1: Verify your mobile number</h2>
+              <p id="wizardStep1Desc" class="text-muted-cc mb-3">
+                Enter the phone number registered by MESO Admin. We will send a 6-digit OTP via SMS (valid for 5 minutes).
+              </p>
+              <div class="mb-3">
+                <label for="actPhone" class="form-label">Registered Phone Number</label>
+                <input
+                  type="tel"
+                  class="form-control tabular-nums"
+                  id="actPhone"
+                  placeholder="+639XXXXXXXXX"
+                  autocomplete="tel"
+                  required
+                />
+              </div>
+              <button type="submit" id="requestOtpBtn" class="btn btn-primary w-100 py-2">
+                Send 6-Digit OTP
+              </button>
+              <div id="wizardBackToLoginWrap" class="text-center mt-3 d-none">
+                <button type="button" id="wizardBackToLoginBtn" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">
+                  Back to Sign In
+                </button>
+              </div>
+            </form>
+
+            <!-- Step 2: Enter 6-Digit OTP (6 Separate Single-Digit Boxes, Max 3 Retries, 5-Min Expiry) -->
+            <form id="activateStep2Form" class="d-none" novalidate>
+              <h2 class="mb-2">Step 2: Enter verification code</h2>
+              <p class="text-muted-cc mb-3">
+                Enter the 6-digit OTP sent to <strong id="actOtpTargetPhone" class="tabular-nums"></strong>. Maximum <strong>3 attempts</strong> per code.
+              </p>
+              <div class="mb-3">
+                <label class="form-label d-block text-center mb-2">6-Digit OTP Code</label>
+                <div id="personnelOtpBoxes" class="otp-digit-grid" role="group" aria-label="6-digit OTP code">
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 1" autocomplete="one-time-code" />
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 2" />
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 3" />
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 4" />
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 5" />
+                  <input type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" class="otp-digit-input tabular-nums" aria-label="Digit 6" />
+                </div>
+              </div>
+              <div class="text-center mb-3">
+                <span id="actOtpExpiryLabel" class="text-muted-cc tabular-nums" style="font-size: 0.8125rem;">Expires in 5:00</span>
+              </div>
+              <button type="submit" id="verifyOtpBtn" class="btn btn-primary w-100 py-2 mb-3">
+                Verify OTP
+              </button>
+              <div class="d-flex justify-content-between align-items-center">
+                <button type="button" id="changePhoneBtn" class="btn btn-link btn-sm p-0 text-decoration-none">
+                  Change number
+                </button>
+                <button type="button" id="resendOtpBtn" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" disabled>
+                  Resend OTP (60s)
+                </button>
+              </div>
+            </form>
+
+            <!-- Step 3: Set Strong Password -->
+            <form id="activateStep3Form" class="d-none" novalidate>
+              <h2 id="wizardStep3Title" class="mb-2">Step 3: Create your password</h2>
+              <p class="text-muted-cc mb-3">
+                <span id="wizardStep3Prefix">Activating account for</span> <strong id="actStaffName"></strong>. You will be logged in automatically once saved.
+              </p>
+              <div class="mb-3">
+                <label for="actNewPassword" class="form-label">New Password</label>
+                <div class="input-group">
+                  <input type="password" class="form-control" id="actNewPassword" autocomplete="new-password" required />
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-toggle-password="actNewPassword"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="mb-3">
+                <label for="actConfirmPassword" class="form-label">Confirm Password</label>
+                <div class="input-group">
+                  <input type="password" class="form-control" id="actConfirmPassword" autocomplete="new-password" required />
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-toggle-password="actConfirmPassword"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="cc-panel-subtle p-3 mb-4 d-flex flex-column gap-1">
+                <div class="pw-rule" id="ruleLen"><i class="bi bi-circle"></i>At least 8 characters</div>
+                <div class="pw-rule" id="ruleLetter"><i class="bi bi-circle"></i>Includes letters (A-Z or a-z)</div>
+                <div class="pw-rule" id="ruleNumber"><i class="bi bi-circle"></i>Includes numbers (0-9)</div>
+                <div class="pw-rule" id="ruleSpecial"><i class="bi bi-circle"></i>Includes a special character (!@#$%^&amp;*)</div>
+                <div class="pw-rule" id="ruleMatch"><i class="bi bi-circle"></i>Passwords match</div>
+              </div>
+
+              <button type="submit" id="setPasswordBtn" class="btn btn-primary w-100 py-2">
+                Set Password &amp; Enter Dashboard
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Authenticated Personnel Dashboard -->
+      <section id="personnelDashboardView" class="d-none">
+        <!-- Welcome & Read-Only Skills Banner -->
+        <div class="personnel-hero mb-3">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="personnel-avatar" aria-hidden="true">
+              <i class="bi bi-person-fill"></i>
+            </div>
+            <div class="min-w-0">
+              <div style="font-size: 0.8125rem; opacity: 0.85;">Welcome back,</div>
+              <h1 id="staffFullName" class="fs-4 fw-bold text-white mb-0 text-truncate">Maintenance Staff</h1>
+              <div class="tabular-nums mt-1" style="font-size: 0.9rem; opacity: 0.92;">
+                <i class="bi bi-telephone me-1" aria-hidden="true"></i><span id="staffPhone"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2" style="border-top: 1px solid rgba(255, 255, 255, 0.2);">
+            <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.82; margin-bottom: 0.45rem;">
+              My Assigned Skills
+            </div>
+            <div id="staffSpecializations" class="d-flex flex-wrap gap-2"></div>
+            <div class="mt-2" style="font-size: 0.78rem; opacity: 0.78;">
+              <i class="bi bi-lock me-1" aria-hidden="true"></i>Skills can only be changed by the MESO Office.
+            </div>
+          </div>
+        </div>
+
+        <!-- Big Touch-Friendly Job Status Switcher -->
+        <div class="personnel-tabs mb-3" id="jobStatusTabs" role="tablist" aria-label="Job categories">
+          <button class="personnel-tab-btn active" data-status="in_progress" type="button" role="tab" aria-selected="true">
+            <span id="countInProgress" class="personnel-tab-count tabular-nums">0</span>
+            <span class="personnel-tab-label">Active Jobs</span>
+          </button>
+          <button class="personnel-tab-btn" data-status="on_hold" type="button" role="tab" aria-selected="false">
+            <span id="countOnHold" class="personnel-tab-count tabular-nums">0</span>
+            <span class="personnel-tab-label">On Hold</span>
+          </button>
+          <button class="personnel-tab-btn" data-status="completed" type="button" role="tab" aria-selected="false">
+            <span id="countCompleted" class="personnel-tab-count tabular-nums">0</span>
+            <span class="personnel-tab-label">Completed</span>
+          </button>
+        </div>
+
+        <!-- Section Header + Refresh -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 id="jobsSectionHeading" class="fs-5 fw-bold mb-0">My Active Jobs</h2>
+          <button type="button" id="refreshJobsBtn" class="btn btn-outline-primary btn-sm px-3" style="min-height: 38px;">
+            <i class="bi bi-arrow-clockwise me-1"></i>Refresh List
+          </button>
+        </div>
+
+        <!-- Jobs List -->
+        <div id="jobsListContainer" class="d-flex flex-column gap-3"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Complete Job Modal -->
+  <div class="modal fade" id="completeJobModal" tabindex="-1" aria-labelledby="completeJobModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="completeJobForm" class="modal-content" novalidate>
+        <div class="modal-header" style="background-color: var(--evsu-maroon); color: #FFFFFF;">
+          <h2 class="modal-title fs-5 text-white" id="completeJobModalLabel">Finish This Job</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="completeJobId" />
+          <div class="cc-panel-subtle p-3 mb-3">
+            <div class="text-muted-cc" style="font-size: 0.8rem;">Selected Job</div>
+            <div id="completeJobSummary" class="fw-bold mt-1" style="font-size: 0.975rem;"></div>
+          </div>
+          <div class="mb-2">
+            <label for="completionRemarksInput" class="form-label fw-semibold">
+              What work did you finish? <span class="text-muted-cc fw-normal">(optional)</span>
+            </label>
+            <textarea
+              class="form-control"
+              id="completionRemarksInput"
+              rows="4"
+              style="font-size: 1rem;"
+              placeholder="Example: Replaced the broken breaker and checked all classroom lights."
+            ></textarea>
+            <div class="form-text">Optional: write a short note about what you repaired or fixed.</div>
+          </div>
+          <div id="completeJobError" class="alert alert-danger mt-3 mb-0 d-none"></div>
+        </div>
+        <div class="modal-footer d-flex gap-2">
+          <button type="button" class="btn btn-outline-secondary flex-fill" style="min-height: 44px;" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="confirmCompleteBtn" class="btn btn-primary flex-fill fw-semibold" style="min-height: 44px;">
+            <i class="bi bi-check-circle me-1"></i>Save &amp; Mark Done
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Photo Viewer Modal -->
+  <div class="modal fade" id="photoLightboxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-6" id="photoLightboxTitle">Site Photo</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center p-2 bg-dark">
+          <img id="photoLightboxImg" src="" alt="Full size site photo" class="img-fluid rounded" style="max-height: 75vh;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="cc-footer mt-auto">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+      <span>Eastern Visayas State University, Ormoc Campus (EVSU-OC)</span>
+      <span>Maintenance and Engineering Services Office (MESO)</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/assets/js/api.js?v=2.46"></script>
+  <script src="/assets/js/personnel.js?v=2.46"></script>
+</body>
+</html>

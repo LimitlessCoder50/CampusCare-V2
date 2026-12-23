@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EVSU-OC MESO Official Work Request Form (Printable)</title>
+  <link rel="stylesheet" href="/assets/css/print-form.css?v=2.43" />
+</head>
+<body>
+  <!-- Screen-only toolbar -->
+  <div class="print-toolbar no-print">
+    <div style="display:flex; align-items:center; gap:0.75rem;">
+      <a href="/admin" class="toolbar-btn">&larr; Back to Admin Dashboard</a>
+      <span id="toolbarTitle" style="font-weight:600;">Official EVSU-OC MESO Work Request Form</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+      <label style="display:inline-flex; align-items:center; gap:0.4rem; cursor:pointer;">
+        <input type="checkbox" id="togglePhotoPage" />
+        <span>Include Site Photo (Page 2)</span>
+      </label>
+      <button type="button" id="printNowBtn" class="toolbar-btn toolbar-btn-primary">Print / Save as PDF</button>
+    </div>
+  </div>
+
+  <div class="print-stage">
+    <div id="printLoading" class="loading-banner no-print">
+      Loading official EVSU-OC MESO Work Request Form...
+    </div>
+
+    <div id="printError" class="loading-banner no-print" style="display:none; color:#991B1B; border-color:#FECACA;"></div>
+
+    <!-- PAGE 1: Official EVSU-OC MESO Work Request Form -->
+    <article id="officialFormSheet" class="paper-sheet" style="display:none;">
+      <!-- Official Header with EVSU Seal & Bagong Pilipinas Placeholders -->
+      <header class="official-header">
+        <!-- Official EVSU Seal -->
+        <div class="seal-placeholder" aria-label="EVSU Official Seal">
+          <img src="/assets/images/logo_long_white_wo-slogan%20(1).png" alt="Eastern Visayas State University Official Seal" />
+        </div>
+
+        <div class="header-center">
+          <div class="header-republic">Republic of the Philippines</div>
+          <div class="header-university">EASTERN VISAYAS STATE UNIVERSITY</div>
+          <div class="header-campus">ORMOC CAMPUS</div>
+          <div class="header-address">Brgy. Don Felipe Larrazabal, Ormoc City, Leyte</div>
+        </div>
+
+        <!-- Bagong Pilipinas Logo Placeholder (Swap SVG with official PNG if desired) -->
+        <div class="seal-placeholder" aria-label="Bagong Pilipinas Logo Placeholder">
+          <svg viewBox="0 0 100 100" width="70" height="70" role="img">
+            <rect x="4" y="4" width="92" height="92" rx="14" fill="#F8FAFC" stroke="#1E3A8A" stroke-width="3" />
+            <circle cx="50" cy="36" r="14" fill="#F59E0B" />
+            <path d="M18 60 L50 52 L82 60 L82 68 L18 68 Z" fill="#1D4ED8" />
+            <path d="M18 68 L82 68 L82 76 L18 76 Z" fill="#C41230" />
+            <text x="50" y="88" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.2" font-weight="700" fill="#1E3A8A">BAGONG PILIPINAS</text>
+          </svg>
+        </div>
+      </header>
+
+      <div class="office-banner">
+        <div class="office-name">MAINTENANCE AND ENGINEERING SERVICES OFFICE (MESO)</div>
+        <div class="form-title">WORK REQUEST FORM</div>
+      </div>
+
+      <!-- Control Strip -->
+      <div class="control-strip">
+        <div><strong>Work Request No.:</strong> <span id="pfTrackingCode"></span></div>
+        <div><strong>Date Filed:</strong> <span id="pfDateFiled"></span></div>
+        <div><strong>Status:</strong> <span id="pfStatus"></span></div>
+      </div>
+
+      <!-- Section 1: Request Information -->
+      <table class="form-table">
+        <tbody>
+          <tr>
+            <td style="width:55%;">
+              <span class="field-label">Requesting Office / Department</span>
+              <div id="pfOffice" class="field-value"></div>
+            </td>
+            <td style="width:45%;">
+              <span class="field-label">Requested By (Full Name / Representative)</span>
+              <div id="pfRequestedBy" class="field-value"></div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="field-label">Type of Request</span>
+              <div class="checkbox-row" id="pfTypeRow">
+                <span class="cb-item"><span class="cb-box" data-type="Electrical"></span> Electrical</span>
+                <span class="cb-item"><span class="cb-box" data-type="Plumbing"></span> Plumbing</span>
+                <span class="cb-item"><span class="cb-box" data-type="Repair and Maintenance"></span> Repair and Maintenance</span>
+                <span class="cb-item">
+                  <span class="cb-box" data-type="Others"></span> Others (Specify):
+                  <span id="pfTypeOther" class="other-underline"></span>
+                </span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="field-label">Location (Building / Floor / Room)</span>
+              <div id="pfLocation" class="field-value"></div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="field-label">Description of Work</span>
+              <div id="pfDescription" class="field-value description-box"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Section 2: Target Schedule, Duration, Manpower & Materials -->
+      <table class="form-table">
+        <tbody>
+          <tr>
+            <td style="width:25%;">
+              <span class="field-label">Date Start</span>
+              <div id="pfDateStart" class="field-value"></div>
+            </td>
+            <td style="width:25%;">
+              <span class="field-label">Date Finish</span>
+              <div id="pfDateFinish" class="field-value"></div>
+            </td>
+            <td style="width:25%;">
+              <span class="field-label">Time Start</span>
+              <div id="pfTimeStart" class="field-value"></div>
+            </td>
+            <td style="width:25%;">
+              <span class="field-label">Time Finish</span>
+              <div id="pfTimeFinish" class="field-value"></div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="field-label">Time Duration of Project</span>
+              <div id="pfDuration" class="field-value"></div>
+            </td>
+            <td colspan="2">
+              <span class="field-label">No. of Personnel Needed</span>
+              <div id="pfPersonnelNeeded" class="field-value"></div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="4">
+              <span class="field-label">Availability of Materials (To be accomplished by MESO)</span>
+              <div class="checkbox-row" id="pfMaterialsRow">
+                <span class="cb-item"><span class="cb-box" data-mat="Available"></span> Available</span>
+                <span class="cb-item"><span class="cb-box" data-mat="Not Available"></span> Not Available</span>
+                <span class="cb-item"><span class="cb-box" data-mat="Not Applicable"></span> Not Applicable</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Section 3: Assigned MESO Maintenance Personnel (13-Person Grid) -->
+      <table class="form-table" style="margin-bottom:0;">
+        <tbody>
+          <tr>
+            <td class="section-bar">Assigned MESO Maintenance Personnel (Check all assigned personnel)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div id="pfPersonnelGrid" class="personnel-grid"></div>
+
+      <!-- Section 4: Official Red Notice Line -->
+      <div class="red-notice-line">
+        NOTE: Please submit this Work Request Form at least three (3) working days prior to the requested schedule.
+        Emergency electrical or plumbing hazards will be prioritized upon verification by the Maintenance and Engineering Services Office (MESO).
+      </div>
+
+      <!-- Section 5: Signatory Approval Blocks -->
+      <div class="signatories-grid">
+        <div class="signatory-box">
+          <div class="signatory-heading">Recommending Approval:</div>
+          <div id="pfRecStamp" class="signatory-stamp"></div>
+          <div class="signatory-line">JUDE I. JABILLES</div>
+          <div class="signatory-role">Head, Maintenance and Engineering Services Office (MESO)</div>
+        </div>
+        <div class="signatory-box">
+          <div class="signatory-heading">Approved By:</div>
+          <div id="pfDirStamp" class="signatory-stamp"></div>
+          <div class="signatory-line">DR. MARICEL A. GOMEZ</div>
+          <div class="signatory-role">Campus Director, EVSU-Ormoc Campus</div>
+        </div>
+      </div>
+
+      <!-- Section 6: Action Taken / Completion Certification -->
+      <table class="form-table" style="margin-bottom:0;">
+        <tbody>
+          <tr>
+            <td colspan="3" class="section-bar">Action Taken / Completion Verification</td>
+          </tr>
+          <tr>
+            <td style="width:34%;">
+              <span class="field-label">Dispatched Date &amp; Time</span>
+              <div id="pfDispatchedAt" class="field-value"></div>
+            </td>
+            <td style="width:33%;">
+              <span class="field-label">Actual Completion Timestamp</span>
+              <div id="pfCompletedAt" class="field-value"></div>
+            </td>
+            <td style="width:33%;">
+              <span class="field-label">Completed / Verified By</span>
+              <div id="pfCompletedBy" class="field-value"></div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="3">
+              <span class="field-label">Remarks / Action Taken</span>
+              <div id="pfRemarks" class="field-value" style="min-height:36px; white-space:pre-wrap;"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="form-footer-note">
+        <span>Generated via CampusCare V2 (EVSU-OC MESO Work Request System)</span>
+        <span id="pfPrintedAt"></span>
+      </div>
+    </article>
+
+    <!-- OPTIONAL PAGE 2: Attached Site Photo -->
+    <article id="photoAttachmentSheet" class="paper-sheet photo-sheet is-hidden">
+      <div class="office-banner" style="margin-top:0;">
+        <div class="office-name">EVSU-ORMOC CAMPUS &middot; MAINTENANCE AND ENGINEERING SERVICES OFFICE (MESO)</div>
+        <div class="form-title">SITE PHOTO ATTACHMENT</div>
+      </div>
+      <div class="control-strip">
+        <div><strong>Work Request No.:</strong> <span id="pfPhotoCode"></span></div>
+        <div><strong>Location:</strong> <span id="pfPhotoLocation"></span></div>
+      </div>
+      <div style="margin-top: 10px; text-align:center;">
+        <img id="pfPhotoImg" src="" alt="Submitted site photo" class="attachment-photo" />
+      </div>
+    </article>
+  </div>
+
+  <script src="/assets/js/api.js?v=2.20"></script>
+  <script src="/assets/js/print-form.js?v=2.20"></script>
+</body>
+</html>

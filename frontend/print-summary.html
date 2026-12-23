@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EVSU-OC MESO Summary Report (Printable)</title>
+  <link rel="stylesheet" href="/assets/css/print-form.css?v=2.43" />
+  <style>
+    .summary-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      margin: 10px 0 12px;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .summary-kpi {
+      border: 1px solid #1A1A1A;
+      padding: 6px;
+      text-align: center;
+    }
+    .summary-kpi-num {
+      font-size: 14pt;
+      font-weight: 700;
+    }
+    .summary-kpi-lbl {
+      font-size: 7.5pt;
+      text-transform: uppercase;
+      color: #333333;
+    }
+    .two-col-tables {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar no-print">
+    <div style="display:flex; align-items:center; gap:0.75rem;">
+      <a href="/admin" class="toolbar-btn">&larr; Back to Admin Dashboard</a>
+      <span style="font-weight:600;">EVSU-OC MESO Work Request Summary Report</span>
+    </div>
+    <button type="button" id="printSummaryBtn" class="toolbar-btn toolbar-btn-primary">Print / Save as PDF</button>
+  </div>
+
+  <div class="print-stage">
+    <div id="sumLoading" class="loading-banner no-print">Generating summary report...</div>
+    <div id="sumError" class="loading-banner no-print" style="display:none; color:#991B1B; border-color:#FECACA;"></div>
+
+    <article id="summarySheet" class="paper-sheet" style="display:none;">
+      <header class="official-header">
+        <div class="seal-placeholder" aria-label="EVSU Official Seal">
+          <img src="/assets/images/logo_long_white_wo-slogan%20(1).png" alt="Eastern Visayas State University Official Seal" />
+        </div>
+        <div class="header-center">
+          <div class="header-republic">Republic of the Philippines</div>
+          <div class="header-university">EASTERN VISAYAS STATE UNIVERSITY</div>
+          <div class="header-campus">ORMOC CAMPUS</div>
+          <div class="header-address">Maintenance and Engineering Services Office (MESO)</div>
+        </div>
+        <div class="seal-placeholder">
+          <svg viewBox="0 0 100 100" width="68" height="68" role="img">
+            <rect x="4" y="4" width="92" height="92" rx="14" fill="#F8FAFC" stroke="#1E3A8A" stroke-width="3" />
+            <circle cx="50" cy="36" r="14" fill="#F59E0B" />
+            <path d="M18 60 L50 52 L82 60 L82 68 L18 68 Z" fill="#1D4ED8" />
+            <path d="M18 68 L82 68 L82 76 L18 76 Z" fill="#C41230" />
+            <text x="50" y="88" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.2" font-weight="700" fill="#1E3A8A">BAGONG PILIPINAS</text>
+          </svg>
+        </div>
+      </header>
+
+      <div class="office-banner">
+        <div class="form-title">WORK REQUEST SUMMARY REPORT</div>
+      </div>
+
+      <div class="control-strip">
+        <div><strong>Reporting Period:</strong> <span id="sumPeriod">All Dates</span></div>
+        <div><strong>Completion Rate:</strong> <span id="sumRate">0%</span></div>
+        <div><strong>Generated:</strong> <span id="sumGenerated"></span></div>
+      </div>
+
+      <div class="summary-kpi-row">
+        <div class="summary-kpi"><div id="skTotal" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">Total</div></div>
+        <div class="summary-kpi"><div id="skPending" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">Pending</div></div>
+        <div class="summary-kpi"><div id="skProgress" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">In Progress</div></div>
+        <div class="summary-kpi"><div id="skHold" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">On Hold</div></div>
+        <div class="summary-kpi"><div id="skCompleted" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">Completed</div></div>
+        <div class="summary-kpi"><div id="skRejected" class="summary-kpi-num">0</div><div class="summary-kpi-lbl">Rejected</div></div>
+      </div>
+
+      <div class="two-col-tables">
+        <table class="form-table" style="margin-bottom:0;">
+          <thead>
+            <tr><th colspan="2" class="section-bar">Breakdown by Type of Request</th></tr>
+            <tr><th>Type</th><th style="width:65px; text-align:right;">Count</th></tr>
+          </thead>
+          <tbody id="sumTypeBody"></tbody>
+        </table>
+
+        <table class="form-table" style="margin-bottom:0;">
+          <thead>
+            <tr><th colspan="2" class="section-bar">Breakdown by Department / Office</th></tr>
+            <tr><th>Requesting Office</th><th style="width:65px; text-align:right;">Count</th></tr>
+          </thead>
+          <tbody id="sumDeptBody"></tbody>
+        </table>
+      </div>
+
+      <table class="form-table">
+        <thead>
+          <tr><th colspan="6" class="section-bar">Work Requests Register (Up to 50 Most Recent)</th></tr>
+          <tr>
+            <th>Code</th>
+            <th>Office / Requester</th>
+            <th>Type</th>
+            <th>Location</th>
+            <th>Target Dates</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="sumListBody"></tbody>
+      </table>
+
+      <div class="signatories-grid" style="margin-top:16px;">
+        <div class="signatory-box">
+          <div class="signatory-heading">Prepared / Submitted By:</div>
+          <div class="signatory-stamp"></div>
+          <div class="signatory-line">JUDE I. JABILLES</div>
+          <div class="signatory-role">Head, Maintenance and Engineering Services Office (MESO)</div>
+        </div>
+        <div class="signatory-box">
+          <div class="signatory-heading">Noted By:</div>
+          <div class="signatory-stamp"></div>
+          <div class="signatory-line">DR. MARICEL A. GOMEZ</div>
+          <div class="signatory-role">Campus Director, EVSU-Ormoc Campus</div>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <script src="/assets/js/api.js?v=2.30"></script>
+  <script src="/assets/js/print-summary.js?v=2.30"></script>
+</body>
+</html>
