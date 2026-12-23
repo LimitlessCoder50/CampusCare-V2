@@ -60,6 +60,18 @@
             .join("")
         : `<tr><td colspan="6" style="text-align:center;">No work requests in selected period.</td></tr>`;
 
+      const sigs = data.signatories || {};
+      if (sigs.recommending) {
+        if (sigs.recommending.name) document.getElementById("sumRecName").textContent = sigs.recommending.name.toUpperCase();
+        const recRole = sigs.recommending.position_title || sigs.recommending.full_title;
+        if (recRole) document.getElementById("sumRecRole").textContent = recRole;
+      }
+      if (sigs.approved_by) {
+        if (sigs.approved_by.name) document.getElementById("sumDirName").textContent = sigs.approved_by.name.toUpperCase();
+        const dirRole = sigs.approved_by.position_title || sigs.approved_by.full_title;
+        if (dirRole) document.getElementById("sumDirRole").textContent = dirRole;
+      }
+
       loadingEl.style.display = "none";
       sheetEl.style.display = "block";
     } catch (err) {

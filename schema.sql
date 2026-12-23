@@ -222,6 +222,31 @@ CREATE TABLE IF NOT EXISTS email_logs (
 CREATE INDEX IF NOT EXISTS idx_email_logs_created_at ON email_logs(created_at DESC);
 
 -- -----------------------------------------------------------------------------
+-- 8b. Official Form Signatories (Recommending Approval & Approved By)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS official_signatories (
+    role_key TEXT PRIMARY KEY
+        CHECK (role_key IN ('recommending', 'approved_by')),
+    prefix_title TEXT,
+    first_name TEXT NOT NULL,
+    middle_name TEXT,
+    last_name TEXT NOT NULL,
+    position_title TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_official_signatories_updated_at ON official_signatories;
+CREATE TRIGGER trg_official_signatories_updated_at
+    BEFORE UPDATE ON official_signatories
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+INSERT INTO official_signatories (role_key, prefix_title, first_name, middle_name, last_name, position_title)
+VALUES
+    ('recommending', NULL,  'Jude',    'I.', 'Jabilles', 'Head, Maintenance and Engineering Services Office (MESO)'),
+    ('approved_by',  'Dr.', 'Maricel', 'A.', 'Gomez',    'Campus Director, EVSU-Ormoc Campus')
+ON CONFLICT (role_key) DO NOTHING;
+
+-- -----------------------------------------------------------------------------
 -- 9. Supabase Storage Bucket for Uploaded Request Photos
 -- -----------------------------------------------------------------------------
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

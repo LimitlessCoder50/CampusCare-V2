@@ -123,6 +123,50 @@ class AdminProfileUpdateRequest(BaseModel):
         return email
 
 
+class SignatoryUpdateEntry(BaseModel):
+    prefix_title: str | None = Field(default=None, max_length=30)
+    first_name: str = Field(..., min_length=1, max_length=80)
+    middle_name: str | None = Field(default=None, max_length=80)
+    last_name: str = Field(..., min_length=1, max_length=80)
+    position_title: str = Field(..., min_length=2, max_length=160)
+
+    @field_validator("prefix_title")
+    @classmethod
+    def clean_prefix(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = sanitize_single_line(v)
+        return cleaned or None
+
+    @field_validator("first_name")
+    @classmethod
+    def clean_first(cls, v: str) -> str:
+        return _clean_required_name(v, "First name")
+
+    @field_validator("middle_name")
+    @classmethod
+    def clean_middle(cls, v: str | None) -> str | None:
+        return _clean_optional_middle(v)
+
+    @field_validator("last_name")
+    @classmethod
+    def clean_last(cls, v: str) -> str:
+        return _clean_required_name(v, "Last name")
+
+    @field_validator("position_title")
+    @classmethod
+    def clean_position(cls, v: str) -> str:
+        cleaned = sanitize_single_line(v)
+        if len(cleaned) < 2:
+            raise ValueError("Position title is required.")
+        return cleaned
+
+
+class OfficialSignatoriesUpdateRequest(BaseModel):
+    recommending: SignatoryUpdateEntry
+    approved_by: SignatoryUpdateEntry
+
+
 class AdminOtpVerifyRequest(BaseModel):
     otp_code: str = Field(..., min_length=6, max_length=6)
 

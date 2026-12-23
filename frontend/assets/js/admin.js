@@ -65,6 +65,7 @@
   let currentTicket = null;
   let cachedRequests = [];
   let cachedRoster = null;
+  let cachedSignatories = null;
   let searchDebounce = null;
   let adminOtpPurpose = "password_reset";
   let emailChangeToken = null;
@@ -475,11 +476,29 @@
   // -------------------------------------------------------------------------
   // Section 2: Work Requests Queue & Triage Drawer
   // -------------------------------------------------------------------------
+  const REQUEST_STATUS_ORDER = {
+    pending: 1,
+    in_progress: 2,
+    on_hold: 3,
+    completed: 4,
+    rejected: 5,
+  };
+
+  function sortRequestsByStatus(list) {
+    return list.sort((a, b) => {
+      const pa = REQUEST_STATUS_ORDER[a.status] || 6;
+      const pb = REQUEST_STATUS_ORDER[b.status] || 6;
+      if (pa !== pb) return pa - pb;
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+    });
+  }
+
   function renderRequestsTable() {
     if (!cachedRequests.length) {
       setTableMsg("requestsTableBody", 7, "No work requests match your filters.");
       return;
     }
+    sortRequestsByStatus(cachedRequests);
     $("requestsTableBody").innerHTML = cachedRequests
       .map((r) => {
         const cnt = (r.assigned_personnel || []).length;
@@ -1229,6 +1248,122 @@
     syncSaveProfileButton();
   });
 
+  const SIG_INPUT_IDS = [
+    "sigRecPrefix", "sigRecFirst", "sigRecMiddle", "sigRecLast", "sigRecPosition",
+    "sigAppPrefix", "sigAppFirst", "sigAppMiddle", "sigAppLast", "sigAppPosition",
+  ];
+
+  function populateSignatoriesForm(sigs) {
+    if (!sigs) return;
+    const rec = sigs.recommending || {};
+    const app = sigs.approved_by || {};
+    $("sigRecPrefix").value = rec.prefix_title || "";
+    $("sigRecFirst").value = rec.first_name || "";
+    $("sigRecMiddle").value = rec.middle_name || "";
+    $("sigRecLast").value = rec.last_name || "";
+    $("sigRecPosition").value = rec.position_title || rec.full_title || "";
+    $("sigAppPrefix").value = app.prefix_title || "";
+    $("sigAppFirst").value = app.first_name || "";
+    $("sigAppMiddle").value = app.middle_name || "";
+    $("sigAppLast").value = app.last_name || "";
+    $("sigAppPosition").value = app.position_title || app.full_title || "";
+    SIG_INPUT_IDS.forEach((id) => $(id).classList.remove("is-invalid"));
+    syncSaveSignatoriesButton();
+  }
+
+  function readSignatoriesPayload() {
+    return {
+      recommending: {
+        prefix_title: sanitizeText($("sigRecPrefix").value) || null,
+        first_name: capitalizeName($("sigRecFirst").value),
+        middle_name: capitalizeName($("sigRecMiddle").value) || null,
+        last_name: capitalizeName($("sigRecLast").value),
+        position_title: sanitizeText($("sigRecPosition").value),
+      },
+      approved_by: {
+        prefix_title: sanitizeText($("sigAppPrefix").value) || null,
+        first_name: capitalizeName($("sigAppFirst").value),
+        middle_name: capitalizeName($("sigAppMiddle").value) || null,
+        last_name: capitalizeName($("sigAppLast").value),
+        position_title: sanitizeText($("sigAppPosition").value),
+      },
+    };
+  }
+
+  function hasSignatoriesChanges() {
+    if (!cachedSignatories) return false;
+    const cur = readSignatoriesPayload();
+    for (const key of ["recommending", "approved_by"]) {
+      const saved = cachedSignatories[key] || {};
+      const next = cur[key];
+      if (
+        (next.prefix_title || "") !== (saved.prefix_title || "") ||
+        next.first_name !== (saved.first_name || "") ||
+        (next.middle_name || "") !== (saved.middle_name || "") ||
+        next.last_name !== (saved.last_name || "") ||
+        next.position_title !== (saved.position_title || saved.full_title || "")
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function syncSaveSignatoriesButton() {
+    $("saveSignatoriesBtn").disabled = !hasSignatoriesChanges();
+  }
+
+  SIG_INPUT_IDS.forEach((id) => {
+    $(id).addEventListener("input", syncSaveSignatoriesButton);
+  });
+
+  async function loadSignatoriesView() {
+    setAlert("signatoriesAlert", "");
+    try {
+      const data = await apiFetch("/api/admin/signatories");
+      cachedSignatories = data.signatories || null;
+      populateSignatoriesForm(cachedSignatories);
+    } catch (err) {
+      if (!handleAuthError(err)) setAlert("signatoriesAlert", err.message || "Unable to load official signatories.");
+    }
+  }
+
+  $("adminSignatoriesForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setAlert("signatoriesAlert", "");
+    if (!hasSignatoriesChanges()) return;
+    if (
+      !validateRequiredFields([
+        $("sigRecFirst"),
+        $("sigRecLast"),
+        $("sigRecPosition"),
+        $("sigAppFirst"),
+        $("sigAppLast"),
+        $("sigAppPosition"),
+      ])
+    ) {
+      return;
+    }
+
+    const payload = readSignatoriesPayload();
+    const btn = $("saveSignatoriesBtn");
+    btn.disabled = true;
+    try {
+      const data = await apiFetch("/api/admin/signatories", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      cachedSignatories = data.signatories || null;
+      populateSignatoriesForm(cachedSignatories);
+      setAlert("signatoriesAlert", data.message, "success");
+      showToast(data.message, "success");
+    } catch (err) {
+      if (!handleAuthError(err)) setAlert("signatoriesAlert", err.message || "Unable to update signatories.");
+    } finally {
+      syncSaveSignatoriesButton();
+    }
+  });
+
   function loadProfileView() {
     if (!currentAdmin) return;
     emailChangeToken = null;
@@ -1242,6 +1377,7 @@
     $("profileEmail").value = currentAdmin.email || "";
     syncChangeEmailButton();
     syncSaveProfileButton();
+    loadSignatoriesView();
   }
 
   // DRY password strength checklist (reuses shared api.js helper)

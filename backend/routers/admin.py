@@ -15,7 +15,6 @@ from backend.config import (
     OTP_EXPIRE_SECONDS,
     OTP_MAX_ATTEMPTS,
     OTP_RESEND_COOLDOWN_SECONDS,
-    SIGNATORIES,
     VALID_REQUEST_TYPES,
     VALID_STATUSES,
     settings,
@@ -31,6 +30,7 @@ from backend.schemas import (
     AdminPasswordResetOtpRequest,
     AdminProfileUpdateRequest,
     AdminTestSmsRequest,
+    OfficialSignatoriesUpdateRequest,
     PersonnelCreateRequest,
     PersonnelUpdateRequest,
     WorkRequestCompleteRequest,
@@ -61,6 +61,8 @@ from backend.services.workflow import (
     build_dispatch_sms,
     fetch_assignments_for_requests,
     format_work_request_row,
+    get_official_signatories,
+    invalidate_signatories_cache,
     parse_request_types,
 )
 
@@ -81,7 +83,7 @@ def _get_system_info() -> dict[str, Any]:
         "storage_mode": "supabase_storage" if settings.uses_supabase_storage else "local_uploads",
         "email_mode": email_mode,
         "sms_mode": "android_gateway" if settings.SMS_GATEWAY_URL else "simulated",
-        "signatories": SIGNATORIES,
+        "signatories": get_official_signatories(),
     }
 
 
@@ -610,6 +612,76 @@ def confirm_admin_password_reset(
     return {"message": "Password updated successfully."}
 
 
+@router.get("/signatories")
+def admin_get_signatories(
+    _admin: dict[str, Any] = Depends(get_current_admin),
+) -> dict[str, Any]:
+    return {"signatories": get_official_signatories()}
+
+
+@router.put("/signatories")
+def admin_update_signatories(
+    payload: OfficialSignatoriesUpdateRequest,
+    _admin: dict[str, Any] = Depends(get_current_admin),
+) -> dict[str, Any]:
+    now = utc_now_iso()
+    entries = (
+        ("recommending", payload.recommending),
+        ("approved_by", payload.approved_by),
+    )
+    with get_db() as db:
+        for role_key, entry in entries:
+            existing = db.fetch_one(
+                "SELECT role_key FROM official_signatories WHERE role_key = %s",
+                (role_key,),
+            )
+            if existing:
+                db.execute(
+                    """
+                    UPDATE official_signatories
+                    SET prefix_title = %s,
+                        first_name = %s,
+                        middle_name = %s,
+                        last_name = %s,
+                        position_title = %s,
+                        updated_at = %s
+                    WHERE role_key = %s
+                    """,
+                    (
+                        entry.prefix_title,
+                        entry.first_name,
+                        entry.middle_name,
+                        entry.last_name,
+                        entry.position_title,
+                        now,
+                        role_key,
+                    ),
+                )
+            else:
+                db.execute(
+                    """
+                    INSERT INTO official_signatories (
+                        role_key, prefix_title, first_name, middle_name, last_name, position_title, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        role_key,
+                        entry.prefix_title,
+                        entry.first_name,
+                        entry.middle_name,
+                        entry.last_name,
+                        entry.position_title,
+                        now,
+                    ),
+                )
+    invalidate_signatories_cache()
+    return {
+        "message": "Official signatories updated successfully.",
+        "signatories": get_official_signatories(),
+    }
+
+
 @router.post("/sms/test")
 def send_test_sms(
     payload: AdminTestSmsRequest,
@@ -711,7 +783,7 @@ def get_work_request_detail(
                 p["specializations"] = parse_json_list(p.get("specializations"))
                 _attach_person_display_name(p)
 
-    return {"request": req, "personnel_roster": roster, "signatories": SIGNATORIES}
+    return {"request": req, "personnel_roster": roster, "signatories": get_official_signatories()}
 
 
 @router.put("/requests/{request_id}")
@@ -1166,6 +1238,7 @@ def get_summary_report(
         "by_status": [{"status": s, "count": status_counts[s]} for s in VALID_STATUSES],
         "by_materials": materials_counts,
         "recent_requests": rows[:50],
+        "signatories": get_official_signatories(),
     }
 
 
@@ -1184,6 +1257,7 @@ def export_requests_csv(
         rows = db.fetch_all(f"SELECT * FROM work_requests {where_sql} ORDER BY created_at DESC", params)
         assignments_map = fetch_assignments_for_requests(db, [r["id"] for r in rows], include_phone=False)
 
+    sigs = get_official_signatories()
     buffer = io.StringIO()
     buffer.write("\ufeff")
     writer = csv.writer(buffer)
@@ -1193,7 +1267,8 @@ def export_requests_csv(
             "Type of Request", "Other Type Specify", "Location", "Description of Work",
             "Date Start", "Date Finish", "Time Start", "Time Finish", "Time Duration",
             "No. of Personnel Needed", "Assigned Personnel", "Availability of Materials",
-            "Recommending Approval (Jude I. Jabilles)", "Approved By (Dr. Maricel A. Gomez)",
+            f"Recommending Approval ({sigs['recommending']['name']})",
+            f"Approved By ({sigs['approved_by']['name']})",
             "Submitted At", "Dispatched At", "Completed At", "Completed By",
             "Completion Remarks", "Rejection Reason",
         ]

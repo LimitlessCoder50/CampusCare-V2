@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile, status
 
-from backend.config import SIGNATORIES, VALID_MATERIALS, VALID_REQUEST_TYPES
+from backend.config import VALID_MATERIALS, VALID_REQUEST_TYPES
 from backend.database import get_db, utc_now_iso
 from backend.schemas import capitalize_name, sanitize_multiline, sanitize_single_line, sanitize_specialization
 from backend.services.email_service import send_admin_pending_request_alert
@@ -19,6 +19,7 @@ from backend.services.workflow import (
     find_auto_matched_personnel,
     format_work_request_row,
     generate_next_tracking_code,
+    get_official_signatories,
     parse_request_types,
 )
 
@@ -44,7 +45,7 @@ def get_public_config() -> dict[str, Any]:
     return {
         "request_types": list(VALID_REQUEST_TYPES),
         "materials_options": list(VALID_MATERIALS),
-        "signatories": SIGNATORIES,
+        "signatories": get_official_signatories(),
     }
 
 

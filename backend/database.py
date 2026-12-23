@@ -246,6 +246,17 @@ CREATE TABLE IF NOT EXISTS email_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_logs_created_at ON email_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS official_signatories (
+    role_key TEXT PRIMARY KEY
+        CHECK (role_key IN ('recommending', 'approved_by')),
+    prefix_title TEXT,
+    first_name TEXT NOT NULL,
+    middle_name TEXT,
+    last_name TEXT NOT NULL,
+    position_title TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 

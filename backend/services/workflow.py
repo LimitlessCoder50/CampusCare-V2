@@ -1,13 +1,94 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import time
 from typing import Any
 
-from backend.config import VALID_REQUEST_TYPES
-from backend.database import DBConnection, format_person_name, parse_bool, parse_json_list
+from backend.config import SIGNATORIES, VALID_REQUEST_TYPES
+from backend.database import DBConnection, format_person_name, get_db, parse_bool, parse_json_list
 
 
 _REQUEST_TYPE_CANONICAL = {t.lower(): t for t in VALID_REQUEST_TYPES}
+_SIGNATORIES_CACHE_TTL_SECONDS = 60.0
+_signatories_cache: tuple[float, dict[str, dict[str, Any]]] | None = None
+
+_DEFAULT_SIGNATORY_RECORDS: dict[str, dict[str, Any]] = {
+    "recommending": {
+        "role_key": "recommending",
+        "prefix_title": None,
+        "first_name": "Jude",
+        "middle_name": "I.",
+        "last_name": "Jabilles",
+        "position_title": SIGNATORIES["recommending"]["full_title"],
+    },
+    "approved_by": {
+        "role_key": "approved_by",
+        "prefix_title": "Dr.",
+        "first_name": "Maricel",
+        "middle_name": "A.",
+        "last_name": "Gomez",
+        "position_title": SIGNATORIES["approved_by"]["full_title"],
+    },
+}
+
+
+def format_signatory_name(
+    prefix_title: str | None,
+    first_name: str | None,
+    middle_name: str | None,
+    last_name: str | None,
+) -> str:
+    """Formats atomic signatory name parts with optional honorific/prefix."""
+    parts = [p.strip() for p in (prefix_title, first_name, middle_name, last_name) if p and str(p).strip()]
+    return " ".join(parts)
+
+
+def _hydrate_signatory(row: dict[str, Any]) -> dict[str, Any]:
+    prefix = (row.get("prefix_title") or "").strip() or None
+    first = (row.get("first_name") or "").strip()
+    middle = (row.get("middle_name") or "").strip() or None
+    last = (row.get("last_name") or "").strip()
+    pos = (row.get("position_title") or "").strip()
+    return {
+        "role_key": row["role_key"],
+        "prefix_title": prefix,
+        "first_name": first,
+        "middle_name": middle,
+        "last_name": last,
+        "name": format_signatory_name(prefix, first, middle, last),
+        "position_title": pos,
+        "title": pos,
+        "full_title": pos,
+    }
+
+
+def invalidate_signatories_cache() -> None:
+    global _signatories_cache
+    _signatories_cache = None
+
+
+def get_official_signatories() -> dict[str, dict[str, Any]]:
+    """Returns DB-backed official signatories (cached 60s), falling back to defaults."""
+    global _signatories_cache
+    now_mono = time.monotonic()
+    if _signatories_cache and _signatories_cache[0] > now_mono:
+        return {k: dict(v) for k, v in _signatories_cache[1].items()}
+
+    result = {k: _hydrate_signatory(v) for k, v in _DEFAULT_SIGNATORY_RECORDS.items()}
+    try:
+        with get_db(readonly=True) as db:
+            rows = db.fetch_all(
+                "SELECT role_key, prefix_title, first_name, middle_name, last_name, position_title FROM official_signatories"
+            )
+        for row in rows:
+            key = row.get("role_key")
+            if key in result:
+                result[key] = _hydrate_signatory(row)
+    except Exception:
+        pass
+
+    _signatories_cache = (now_mono + _SIGNATORIES_CACHE_TTL_SECONDS, {k: dict(v) for k, v in result.items()})
+    return result
 
 
 def parse_request_types(raw: str | list[str] | None) -> list[str]:

@@ -97,6 +97,17 @@
       gridEl.innerHTML = cells.join("");
 
       // Signatories
+      const sigs = data.signatories || {};
+      if (sigs.recommending) {
+        if (sigs.recommending.name) document.getElementById("pfRecName").textContent = sigs.recommending.name.toUpperCase();
+        const recRole = sigs.recommending.position_title || sigs.recommending.full_title;
+        if (recRole) document.getElementById("pfRecRole").textContent = recRole;
+      }
+      if (sigs.approved_by) {
+        if (sigs.approved_by.name) document.getElementById("pfDirName").textContent = sigs.approved_by.name.toUpperCase();
+        const dirRole = sigs.approved_by.position_title || sigs.approved_by.full_title;
+        if (dirRole) document.getElementById("pfDirRole").textContent = dirRole;
+      }
       document.getElementById("pfRecStamp").textContent = req.recommending_approval
         ? `[✓] RECOMMENDED${req.recommending_approved_at ? " — " + formatDate(req.recommending_approved_at) : ""}`
         : "";

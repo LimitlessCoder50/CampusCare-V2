@@ -117,6 +117,23 @@ def seed_initial_data() -> None:
             )
             logger.info("Seeded default MESO Admin account: %s", settings.ADMIN_DEFAULT_EMAIL)
 
+        # 1b. Seed default Official Form Signatories if missing
+        default_signatories = [
+            ("recommending", None, "Jude", "I.", "Jabilles", "Head, Maintenance and Engineering Services Office (MESO)"),
+            ("approved_by", "Dr.", "Maricel", "A.", "Gomez", "Campus Director, EVSU-Ormoc Campus"),
+        ]
+        for role_key, prefix_title, first_name, middle_name, last_name, position_title in default_signatories:
+            if not db.fetch_one("SELECT role_key FROM official_signatories WHERE role_key = %s", (role_key,)):
+                db.execute(
+                    """
+                    INSERT INTO official_signatories (
+                        role_key, prefix_title, first_name, middle_name, last_name, position_title, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (role_key, prefix_title, first_name, middle_name, last_name, position_title, now),
+                )
+
         # 2. Seed 13 EVSU-OC MESO Personnel if directory is empty
         count_row = db.fetch_one("SELECT COUNT(*) AS cnt FROM maintenance_personnel")
         personnel_count = int(count_row["cnt"]) if count_row else 0
