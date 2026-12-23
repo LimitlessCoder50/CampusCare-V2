@@ -10,4 +10,5 @@ backend/campuscare_demo.db-wal
 backend/campuscare_demo.db-shm
 backend/uploads/*
 !backend/uploads/.gitkeep
+migrations/
 .DS_Store
