@@ -11,4 +11,6 @@ backend/campuscare_demo.db-shm
 backend/uploads/*
 !backend/uploads/.gitkeep
 migrations/
+deployment.md
+AGENTS.md
 .DS_Store
