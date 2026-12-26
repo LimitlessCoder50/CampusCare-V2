@@ -326,6 +326,7 @@
     otherTypeGroup.classList.add("d-none");
     otherTypeInput.required = false;
     selectedFile = null;
+    photoDropzone.classList.remove("cc-field-invalid");
     photoEmptyState.classList.remove("d-none");
     photoPreviewState.classList.add("d-none");
     clearError();

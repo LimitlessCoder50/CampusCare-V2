@@ -1607,6 +1607,12 @@ h3, .subsection-heading {
   padding-right: 2.85rem;
 }
 
+.admin-pw-field .form-control.is-invalid,
+.form-control[type="password"].is-invalid {
+  background-image: none !important;
+  padding-right: 2.85rem;
+}
+
 .admin-pw-toggle {
   position: absolute;
   top: 50%;

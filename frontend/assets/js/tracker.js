@@ -1,6 +1,17 @@
 (function () {
-  const { apiFetch, escapeHtml, statusBadge, formatDate, formatDateTime, formatTime, formatRequestType, formatName } =
-    window.CampusCare;
+  const {
+    apiFetch,
+    escapeHtml,
+    statusBadge,
+    formatDate,
+    formatDateTime,
+    formatTime,
+    formatRequestType,
+    formatName,
+    setFieldError,
+    clearFieldError,
+    bindFieldErrorClear,
+  } = window.CampusCare;
 
   const form = document.getElementById("trackSearchForm");
   const codeInput = document.getElementById("trackingCodeInput");
@@ -9,10 +20,11 @@
   const resultSection = document.getElementById("trackResultSection");
 
   function showError(msg) {
-    errorBox.textContent = msg;
-    errorBox.classList.remove("d-none");
+    setFieldError(codeInput, errorBox, msg);
     resultSection.classList.add("d-none");
   }
+
+  bindFieldErrorClear([[codeInput, errorBox]]);
 
   function renderSteps(req) {
     const st = req.status;
@@ -62,7 +74,7 @@
   }
 
   function renderResult(req) {
-    errorBox.classList.add("d-none");
+    clearFieldError(codeInput, errorBox);
     resultSection.classList.remove("d-none");
 
     document.getElementById("resTrackingCode").textContent = req.tracking_code;
@@ -127,9 +139,10 @@
   async function lookupCode(code) {
     const cleaned = (code || "").trim().toUpperCase();
     if (!cleaned) {
-      showError("Please enter a valid Tracking Code.");
+      showError("Please enter a valid tracking code.");
       return;
     }
+    clearFieldError(codeInput, errorBox);
     searchBtn.disabled = true;
     try {
       const data = await apiFetch(`/api/public/track/${encodeURIComponent(cleaned)}`);
@@ -138,7 +151,8 @@
       url.searchParams.set("code", cleaned);
       window.history.replaceState({}, "", url.toString());
     } catch (err) {
-      showError(err.message || "Work request not found.");
+      const msg = err && err.status === 404 ? "Invalid tracking code." : err.message || "Invalid tracking code.";
+      showError(msg);
     } finally {
       searchBtn.disabled = false;
     }
