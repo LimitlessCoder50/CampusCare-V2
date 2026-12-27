@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-from fastapi import HTTPException, Request, Response, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from passlib.context import CryptContext
 
 from backend.config import OTP_LENGTH, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, settings
@@ -93,6 +93,24 @@ def format_sms_phone(phone: str) -> str:
 def generate_otp_code() -> str:
     upper = 10**OTP_LENGTH
     return f"{secrets.randbelow(upper):0{OTP_LENGTH}d}"
+
+
+def generate_temp_password(length: int = 12) -> str:
+    """Generates a cryptographically random temporary password meeting complexity rules."""
+    upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    lower = "abcdefghijkmnopqrstuvwxyz"
+    digits = "23456789"
+    special = "!@#$%&*"
+    all_chars = upper + lower + digits + special
+    chars = [
+        secrets.choice(upper),
+        secrets.choice(lower),
+        secrets.choice(digits),
+        secrets.choice(special),
+        *[secrets.choice(all_chars) for _ in range(max(length - 4, 8))],
+    ]
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
 
 
 def hash_otp(otp_code: str) -> str:
@@ -242,7 +260,8 @@ def _refresh_sliding_session(
     set_auth_cookie(response, cookie_name, fresh_token)
 
 
-def get_current_admin(request: Request, response: Response) -> dict[str, Any]:
+def get_current_admin_allow_setup(request: Request, response: Response) -> dict[str, Any]:
+    """Authenticates any active admin, including newly invited admins pending first-time setup."""
     token = request.cookies.get(ADMIN_COOKIE_NAME)
     if not token:
         raise HTTPException(
@@ -266,7 +285,7 @@ def get_current_admin(request: Request, response: Response) -> dict[str, Any]:
     with get_db(readonly=True) as db:
         admin = db.fetch_one(
             """
-            SELECT id, first_name, middle_name, last_name, email, role, is_active, created_at
+            SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup, created_at
             FROM admin_users
             WHERE id = %s
             """,
@@ -279,9 +298,34 @@ def get_current_admin(request: Request, response: Response) -> dict[str, Any]:
             detail="Admin account is inactive or no longer exists.",
         )
     admin["is_active"] = True
+    admin["must_complete_setup"] = parse_bool(admin.get("must_complete_setup"))
     admin["display_name"] = format_person_name(admin.get("first_name"), admin.get("middle_name"), admin.get("last_name"))
     _auth_cache[("meso_admin", admin_id)] = (now_mono + _AUTH_CACHE_TTL_SECONDS, dict(admin))
     _refresh_sliding_session(request, response, ADMIN_COOKIE_NAME, admin_id, "meso_admin")
+    return admin
+
+
+def get_current_admin(
+    admin: dict[str, Any] = Depends(get_current_admin_allow_setup),
+) -> dict[str, Any]:
+    """Enforces that newly invited admins complete account setup before accessing dashboard APIs."""
+    if admin.get("must_complete_setup"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Complete your account setup before accessing the MESO Admin dashboard.",
+        )
+    return admin
+
+
+def require_super_admin(
+    admin: dict[str, Any] = Depends(get_current_admin),
+) -> dict[str, Any]:
+    """Restricts admin account management endpoints to Super Admin users only."""
+    if admin.get("role") != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Super Admin privileges required.",
+        )
     return admin
 
 
