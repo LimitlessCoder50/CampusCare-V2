@@ -292,3 +292,59 @@ def send_admin_otp_email(
         work_request_id=None,
         simulated_note="Email provider not configured (OTP not logged for security).",
     )
+
+
+def send_admin_invite_email(
+    recipient_email: str,
+    temp_password: str,
+    invited_by_name: str | None = None,
+) -> dict[str, str]:
+    """Sends a new MESO Admin onboarding invitation with login link and temporary password."""
+    login_url = f"{settings.APP_BASE_URL.rstrip('/')}/admin"
+    subject = "[CampusCare V2] Your MESO Admin Account Invitation"
+    inviter_line = f" by {invited_by_name}" if invited_by_name else ""
+
+    text_body = (
+        f"Hello,\n\n"
+        f"You have been added as a MESO Admin on CampusCare V2 (EVSU-OC){inviter_line}.\n\n"
+        f"Sign in using the link and temporary password below. After signing in, you will be prompted "
+        f"to enter your name and set a new personal password before accessing the dashboard.\n\n"
+        f"Login URL: {login_url}\n"
+        f"Email: {recipient_email}\n"
+        f"Temporary Password: {temp_password}\n\n"
+        f"If you did not expect this invitation, please contact the EVSU-OC MESO Super Admin.\n"
+    )
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #161b22; border: 1px solid #e2e6ec; border-radius: 8px; overflow: hidden;">
+      <div style="background: #800000; color: #ffffff; padding: 18px 24px;">
+        <div style="font-size: 13px; opacity: 0.9;">EVSU Ormoc Campus &middot; CampusCare V2</div>
+        <h2 style="margin: 6px 0 0; font-size: 20px;">MESO Admin Account Invitation</h2>
+      </div>
+      <div style="padding: 22px 24px; background: #ffffff;">
+        <p style="margin-top: 0;">You have been added as a <strong>MESO Admin</strong>{html.escape(inviter_line)}.</p>
+        <p>Sign in with your email and temporary password below. You will be prompted to set your name and a new password immediately after signing in.</p>
+        <div style="margin: 18px 0; padding: 16px; background: #fdf2f2; border: 1px solid #e5b8b8; border-radius: 8px;">
+          <div style="font-size: 12px; color: #525d6d; text-transform: uppercase; letter-spacing: 0.04em;">Temporary Password</div>
+          <div style="font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #800000; margin-top: 4px; font-family: monospace;">{html.escape(temp_password)}</div>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="{html.escape(login_url)}" style="display: inline-block; background: #800000; color: #ffffff; text-decoration: none; padding: 11px 20px; border-radius: 6px; font-weight: 600;">
+            Sign In to MESO Admin
+          </a>
+        </p>
+        <p style="font-size: 12px; color: #525d6d; margin-bottom: 0;">
+          Login link: <a href="{html.escape(login_url)}" style="color: #800000;">{html.escape(login_url)}</a>
+        </p>
+      </div>
+    </div>
+    """
+    return send_email_message(
+        recipient_email=recipient_email,
+        recipient_name=recipient_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+        work_request_id=None,
+        simulated_note="Email provider not configured (temporary password not logged for security).",
+    )

@@ -34,6 +34,7 @@
   const $ = (id) => document.getElementById(id);
   const triageOffcanvas = new window.bootstrap.Offcanvas($("triageOffcanvas"));
   const personnelModal = new window.bootstrap.Modal($("personnelModal"));
+  const addAdminModal = new window.bootstrap.Modal($("addAdminModal"));
   const adminOtpModal = new window.bootstrap.Modal($("adminOtpModal"));
   const printSummaryModal = new window.bootstrap.Modal($("printSummaryModal"));
   const triageWarningModal = new window.bootstrap.Modal($("triageWarningModal"));
@@ -123,10 +124,13 @@
     return false;
   }
 
-  const VALID_SECTIONS = new Set(["overview", "requests", "personnel", "logs", "profile"]);
+  const VALID_SECTIONS = new Set(["overview", "requests", "personnel", "logs", "admins", "profile"]);
 
   function showSection(name) {
-    const target = VALID_SECTIONS.has(name) ? name : "overview";
+    let target = VALID_SECTIONS.has(name) ? name : "overview";
+    if (target === "admins" && (!currentAdmin || currentAdmin.role !== "super_admin")) {
+      target = "overview";
+    }
     activeSection = target;
     try {
       sessionStorage.setItem("cc_admin_section", target);
@@ -147,6 +151,7 @@
       requests: loadRequests,
       personnel: loadPersonnel,
       logs: loadLogs,
+      admins: loadAdminAccounts,
       profile: loadProfileView,
     };
     if (loaders[target]) loaders[target]();
@@ -222,12 +227,38 @@
 
   window.addEventListener("beforeunload", disconnectLiveEvents);
 
-  function enterConsole(admin, timeoutMinutes = 90) {
+  function enterSetup(admin, timeoutMinutes = 90) {
     currentAdmin = admin;
+    disconnectLiveEvents();
     $("adminBootLoader").classList.add("d-none");
     $("adminLoginView").classList.add("d-none");
+    $("adminConsoleView").classList.add("d-none");
+    $("adminSetupView").classList.remove("d-none");
+    $("setupEmailBadge").textContent = admin.email || "";
+    $("adminSetupForm").reset();
+    setAlert("adminSetupAlert", "");
+    clearFieldError($("setupNewPassword"), $("setupNewPasswordError"));
+    clearFieldError($("setupConfirmPassword"), $("setupConfirmPasswordError"));
+    ["setupFirstName", "setupMiddleName", "setupLastName"].forEach((id) => $(id).classList.remove("is-invalid"));
+    evaluatePasswordChecklist($("setupNewPassword"), $("setupConfirmPassword"), "setupPw");
+    adminInactivityGuard.start(timeoutMinutes);
+    $("setupFirstName").focus();
+  }
+
+  function enterConsole(admin, timeoutMinutes = 90) {
+    if (admin && admin.must_complete_setup) {
+      enterSetup(admin, timeoutMinutes);
+      return;
+    }
+    currentAdmin = admin;
+    const isSuperAdmin = admin && admin.role === "super_admin";
+    $("adminBootLoader").classList.add("d-none");
+    $("adminLoginView").classList.add("d-none");
+    $("adminSetupView").classList.add("d-none");
     $("adminConsoleView").classList.remove("d-none");
     $("adminSidebarName").textContent = formatName(admin);
+    $("adminSidebarRole").textContent = isSuperAdmin ? "Super Admin" : "MESO Admin";
+    $("navAdminsBtn").classList.toggle("d-none", !isSuperAdmin);
     adminInactivityGuard.start(timeoutMinutes);
     connectLiveEvents();
 
@@ -258,6 +289,8 @@
     cachedRoster = null;
     $("adminBootLoader").classList.add("d-none");
     $("adminConsoleView").classList.add("d-none");
+    $("adminSetupView").classList.add("d-none");
+    $("navAdminsBtn").classList.add("d-none");
     $("adminLoginView").classList.remove("d-none");
   }
 
@@ -283,6 +316,9 @@
     [$("forgotEmailInput"), $("forgotEmailError")],
     [$("forgotNewPassword"), $("forgotNewPasswordError")],
     [$("forgotConfirmPassword"), $("forgotConfirmPasswordError")],
+    [$("setupNewPassword"), $("setupNewPasswordError")],
+    [$("setupConfirmPassword"), $("setupConfirmPasswordError")],
+    [$("newAdminEmail"), $("newAdminEmailError")],
     [$("profileCurrentPassword"), $("profileCurrentPasswordError")],
     [$("profileNewPassword"), $("profileNewPasswordError")],
     [$("profileConfirmPassword"), $("profileConfirmPasswordError")],
@@ -1741,6 +1777,217 @@
     } finally {
       btn.disabled = false;
       btn.innerHTML = origHtml;
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // First-Time Admin Setup & Super Admin Account Management
+  // -------------------------------------------------------------------------
+  [$("setupNewPassword"), $("setupConfirmPassword")].forEach((el) =>
+    el.addEventListener("input", () => evaluatePasswordChecklist($("setupNewPassword"), $("setupConfirmPassword"), "setupPw"))
+  );
+
+  $("setupLogoutBtn").addEventListener("click", async () => {
+    await apiFetch("/api/admin/logout", { method: "POST" }).catch(() => {});
+    enterLogin();
+  });
+
+  $("adminSetupForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setAlert("adminSetupAlert", "");
+    clearFieldError($("setupNewPassword"), $("setupNewPasswordError"));
+    clearFieldError($("setupConfirmPassword"), $("setupConfirmPasswordError"));
+
+    const namesOk = validateRequiredFields([$("setupFirstName"), $("setupLastName")]);
+    const { allOk, firstInvalid } = validatePasswordFields(
+      $("setupNewPassword"),
+      $("setupNewPasswordError"),
+      $("setupConfirmPassword"),
+      $("setupConfirmPasswordError"),
+      "setupPw"
+    );
+    if (!namesOk) return;
+    if (!allOk) {
+      if (firstInvalid) firstInvalid.focus();
+      return;
+    }
+
+    const first = capitalizeName($("setupFirstName").value);
+    const middle = capitalizeName($("setupMiddleName").value);
+    const last = capitalizeName($("setupLastName").value);
+    const btn = $("completeSetupBtn");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Saving...';
+    try {
+      const data = await apiFetch("/api/admin/complete-setup", {
+        method: "POST",
+        body: JSON.stringify({
+          first_name: first,
+          middle_name: middle || null,
+          last_name: last,
+          new_password: $("setupNewPassword").value,
+          confirm_password: $("setupConfirmPassword").value,
+        }),
+      });
+      showToast(data.message || "Account setup complete.", "success");
+      enterConsole(data.admin, data.session_timeout_minutes);
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      const msg = err.message || "Unable to complete account setup.";
+      if (/password/i.test(msg)) {
+        setFieldError($("setupNewPassword"), $("setupNewPasswordError"), msg);
+        $("setupNewPassword").focus();
+      } else {
+        setAlert("adminSetupAlert", msg, "danger");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  });
+
+  async function loadAdminAccounts() {
+    if (!currentAdmin || currentAdmin.role !== "super_admin") return;
+    setTableMsg("adminsTableBody", 5, "Loading admin accounts...");
+    try {
+      const data = await apiFetch("/api/admin/admins");
+      const admins = data.admins || [];
+      if (!admins.length) {
+        setTableMsg("adminsTableBody", 5, "No admin accounts found.");
+        return;
+      }
+      $("adminsTableBody").innerHTML = admins
+        .map((a) => {
+          const isSelf = currentAdmin && a.id === currentAdmin.id;
+          const isSuper = a.role === "super_admin";
+          const nameHtml = a.must_complete_setup
+            ? `<span class="status-pill status-pending">Pending setup</span>`
+            : `<span class="fw-semibold">${escapeHtml(a.display_name || formatName(a))}</span>`;
+          const roleHtml = isSuper
+            ? `<span class="badge text-bg-dark">Super Admin</span>`
+            : `<span class="badge text-bg-secondary">MESO Admin</span>`;
+          const statusHtml = a.is_active
+            ? `<span class="status-pill status-active">Active</span>`
+            : `<span class="status-pill status-inactive">Disabled</span>`;
+
+          const resendBtn =
+            a.must_complete_setup && a.is_active
+              ? `<button type="button" class="btn btn-sm btn-outline-secondary resend-admin-invite-btn" data-id="${a.id}">
+                   <i class="bi bi-envelope me-1"></i>Resend Invite
+                 </button>`
+              : "";
+          const toggleHtml = isSelf
+            ? `<span class="text-muted-cc small">Current account</span>`
+            : `<div class="form-check form-switch d-inline-block m-0 align-middle" title="${a.is_active ? "Disable account" : "Enable account"}">
+                 <input class="form-check-input cc-status-switch toggle-admin-status-input" type="checkbox" role="switch"
+                   data-id="${a.id}" ${a.is_active ? "checked" : ""} aria-label="Toggle status for ${escapeHtml(a.email)}" />
+               </div>`;
+
+          return `
+            <tr>
+              <td>${nameHtml}</td>
+              <td>${escapeHtml(a.email)}</td>
+              <td>${roleHtml}</td>
+              <td>${statusHtml}</td>
+              <td class="text-end">
+                <div class="d-inline-flex align-items-center justify-content-end gap-2">
+                  ${resendBtn}
+                  ${toggleHtml}
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      $("adminsTableBody").querySelectorAll(".toggle-admin-status-input").forEach((sw) => {
+        sw.addEventListener("change", async () => {
+          const targetId = sw.dataset.id;
+          const nextState = sw.checked;
+          sw.disabled = true;
+          try {
+            const res = await apiFetch(`/api/admin/admins/${targetId}/status`, {
+              method: "PATCH",
+              body: JSON.stringify({ is_active: nextState }),
+            });
+            showToast(res.message || "Admin account updated.", "success");
+            loadAdminAccounts();
+          } catch (err) {
+            sw.checked = !nextState;
+            if (!handleAuthError(err)) showToast(err.message || "Unable to update admin status.", "danger");
+          } finally {
+            sw.disabled = false;
+          }
+        });
+      });
+
+      $("adminsTableBody").querySelectorAll(".resend-admin-invite-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.dataset.id;
+          const origHtml = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Sending';
+          try {
+            const res = await apiFetch(`/api/admin/admins/${targetId}/resend-invite`, { method: "POST" });
+            showToast(res.message || "Invitation resent.", "success");
+          } catch (err) {
+            if (!handleAuthError(err)) showToast(err.message || "Unable to resend invite.", "danger");
+          } finally {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+          }
+        });
+      });
+    } catch (err) {
+      if (!handleAuthError(err)) setTableMsg("adminsTableBody", 5, err.message || "Unable to load admin accounts.", true);
+    }
+  }
+
+  $("openAddAdminModalBtn").addEventListener("click", () => {
+    $("addAdminForm").reset();
+    setAlert("addAdminAlert", "");
+    clearFieldError($("newAdminEmail"), $("newAdminEmailError"));
+    addAdminModal.show();
+    setTimeout(() => $("newAdminEmail").focus(), 200);
+  });
+
+  $("addAdminForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setAlert("addAdminAlert", "");
+    clearFieldError($("newAdminEmail"), $("newAdminEmailError"));
+
+    const email = ($("newAdminEmail").value || "").trim().toLowerCase();
+    if (!email || !email.includes("@") || !email.split("@")[1]?.includes(".")) {
+      setFieldError($("newAdminEmail"), $("newAdminEmailError"), "Enter a valid Gmail address.");
+      $("newAdminEmail").focus();
+      return;
+    }
+
+    const btn = $("saveNewAdminBtn");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Sending...';
+    try {
+      const res = await apiFetch("/api/admin/admins", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      addAdminModal.hide();
+      showToast(res.message || `Invitation sent to ${email}.`, "success");
+      loadAdminAccounts();
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      const msg = err.message || "Unable to add admin account.";
+      if (/email|exists/i.test(msg)) {
+        setFieldError($("newAdminEmail"), $("newAdminEmailError"), msg);
+        $("newAdminEmail").focus();
+      } else {
+        setAlert("addAdminAlert", msg, "danger");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
     }
   });
 

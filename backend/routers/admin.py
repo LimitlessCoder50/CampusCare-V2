@@ -21,6 +21,8 @@ from backend.config import (
 )
 from backend.database import DBConnection, format_person_name, get_db, parse_bool, parse_json_list, parse_utc_datetime, utc_now, utc_now_iso
 from backend.schemas import (
+    AdminCompleteSetupRequest,
+    AdminCreateRequest,
     AdminForgotPasswordOtpRequest,
     AdminForgotPasswordResetRequest,
     AdminForgotPasswordVerifyRequest,
@@ -29,6 +31,7 @@ from backend.schemas import (
     AdminPasswordResetConfirmRequest,
     AdminPasswordResetOtpRequest,
     AdminProfileUpdateRequest,
+    AdminStatusUpdateRequest,
     AdminTestSmsRequest,
     OfficialSignatoriesUpdateRequest,
     PersonnelCreateRequest,
@@ -47,14 +50,17 @@ from backend.security import (
     enforce_otp_resend_cooldown,
     evaluate_otp_attempt,
     generate_otp_code,
+    generate_temp_password,
     get_current_admin,
+    get_current_admin_allow_setup,
     hash_otp,
     hash_password,
     invalidate_auth_cache,
+    require_super_admin,
     set_auth_cookie,
     verify_password,
 )
-from backend.services.email_service import send_admin_otp_email
+from backend.services.email_service import send_admin_invite_email, send_admin_otp_email
 from backend.services.events import admin_event_bus
 from backend.services.sms_service import send_sms
 from backend.services.workflow import (
@@ -260,6 +266,7 @@ def _issue_admin_session(admin: dict[str, Any], response: Response) -> dict[str,
         "display_name": format_person_name(admin.get("first_name"), admin.get("middle_name"), admin.get("last_name")),
         "email": admin["email"],
         "role": admin.get("role", "meso_admin"),
+        "must_complete_setup": parse_bool(admin.get("must_complete_setup")),
     }
 
 
@@ -267,7 +274,7 @@ def _issue_admin_session(admin: dict[str, Any], response: Response) -> dict[str,
 def admin_login(payload: AdminLoginRequest, response: Response) -> dict[str, Any]:
     with get_db(readonly=True) as db:
         active_admins = db.fetch_all(
-            "SELECT id, first_name, middle_name, last_name, email, password_hash, role, is_active FROM admin_users WHERE is_active = TRUE"
+            "SELECT id, first_name, middle_name, last_name, email, password_hash, role, is_active, must_complete_setup FROM admin_users WHERE is_active = TRUE"
         )
 
     matched_admin = next((a for a in active_admins if str(a.get("email") or "").lower() == payload.email), None)
@@ -350,7 +357,7 @@ def forgot_password_complete_reset(
     now = utc_now_iso()
     with get_db() as db:
         row = db.fetch_one(
-            "SELECT id, first_name, middle_name, last_name, email, role, is_active FROM admin_users WHERE id = %s",
+            "SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup FROM admin_users WHERE id = %s",
             (admin_id,),
         )
         if not row or not parse_bool(row.get("is_active")):
@@ -368,11 +375,242 @@ def forgot_password_complete_reset(
 
 
 @router.get("/me")
-def admin_me(admin: dict[str, Any] = Depends(get_current_admin)) -> dict[str, Any]:
+def admin_me(admin: dict[str, Any] = Depends(get_current_admin_allow_setup)) -> dict[str, Any]:
     return {
         "admin": admin,
         "system": _get_system_info(),
         "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+    }
+
+
+@router.post("/complete-setup")
+def admin_complete_setup(
+    payload: AdminCompleteSetupRequest,
+    response: Response,
+    admin: dict[str, Any] = Depends(get_current_admin_allow_setup),
+) -> dict[str, Any]:
+    """Completes first-time onboarding for a newly invited admin (sets atomic name + new password)."""
+    if not admin.get("must_complete_setup"):
+        raise HTTPException(status_code=400, detail="Account setup has already been completed.")
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=422, detail="Passwords do not match.")
+
+    now = utc_now_iso()
+    with get_db() as db:
+        row = db.fetch_one(
+            "SELECT id, password_hash, role, is_active, must_complete_setup FROM admin_users WHERE id = %s",
+            (admin["id"],),
+        )
+        if not row or not parse_bool(row.get("is_active")):
+            raise HTTPException(status_code=401, detail="Admin account is inactive or no longer exists.")
+        if verify_password(payload.new_password, row.get("password_hash")):
+            raise HTTPException(status_code=422, detail="New password must be different from your temporary password.")
+
+        db.execute(
+            """
+            UPDATE admin_users
+            SET first_name = %s,
+                middle_name = %s,
+                last_name = %s,
+                password_hash = %s,
+                must_complete_setup = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                payload.first_name,
+                payload.middle_name,
+                payload.last_name,
+                hash_password(payload.new_password),
+                False,
+                now,
+                admin["id"],
+            ),
+        )
+        updated = db.fetch_one(
+            "SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup FROM admin_users WHERE id = %s",
+            (admin["id"],),
+        )
+
+    invalidate_auth_cache("meso_admin", admin["id"])
+    assert updated is not None
+    return {
+        "message": "Account setup complete. Welcome to CampusCare MESO Admin.",
+        "admin": _issue_admin_session(updated, response),
+        "system": _get_system_info(),
+        "session_timeout_minutes": settings.JWT_EXPIRE_MINUTES,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Super Admin — Admin Account Management (Add, Disable/Enable, Resend Invite)
+# -----------------------------------------------------------------------------
+def _format_admin_account_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "first_name": row.get("first_name") or "",
+        "middle_name": row.get("middle_name"),
+        "last_name": row.get("last_name") or "",
+        "display_name": format_person_name(row.get("first_name"), row.get("middle_name"), row.get("last_name")),
+        "email": row["email"],
+        "role": row.get("role") or "meso_admin",
+        "is_active": parse_bool(row.get("is_active")),
+        "must_complete_setup": parse_bool(row.get("must_complete_setup")),
+        "created_at": row.get("created_at"),
+    }
+
+
+@router.get("/admins")
+def list_admin_accounts(
+    _super: dict[str, Any] = Depends(require_super_admin),
+) -> dict[str, Any]:
+    with get_db(readonly=True) as db:
+        rows = db.fetch_all(
+            """
+            SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup, created_at
+            FROM admin_users
+            WHERE role <> 'super_admin'
+            ORDER BY created_at ASC
+            """
+        )
+    return {"admins": [_format_admin_account_row(r) for r in rows]}
+
+
+@router.post("/admins", status_code=status.HTTP_201_CREATED)
+def create_admin_account(
+    payload: AdminCreateRequest,
+    super_admin: dict[str, Any] = Depends(require_super_admin),
+) -> dict[str, Any]:
+    """Super Admin creates a new MESO Admin account and emails a login link + temporary password."""
+    new_id = str(uuid.uuid4())
+    temp_password = generate_temp_password()
+    now = utc_now_iso()
+
+    with get_db() as db:
+        existing = db.fetch_one("SELECT id FROM admin_users WHERE LOWER(email) = %s", (payload.email,))
+        if existing:
+            raise HTTPException(status_code=409, detail="An admin account with this email already exists.")
+
+        db.execute(
+            """
+            INSERT INTO admin_users (
+                id, first_name, middle_name, last_name, email,
+                password_hash, role, is_active, must_complete_setup, created_at, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, 'meso_admin', %s, %s, %s, %s)
+            """,
+            (new_id, "", None, "", payload.email, hash_password(temp_password), True, True, now, now),
+        )
+        created = db.fetch_one(
+            "SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup, created_at FROM admin_users WHERE id = %s",
+            (new_id,),
+        )
+
+    email_result = send_admin_invite_email(
+        recipient_email=payload.email,
+        temp_password=temp_password,
+        invited_by_name=super_admin.get("display_name") or None,
+    )
+    if email_result["status"] == "failed":
+        with get_db() as db:
+            db.execute("DELETE FROM admin_users WHERE id = %s", (new_id,))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to send invitation email. Verify your Mailjet or Gmail SMTP settings and try again.",
+        )
+
+    assert created is not None
+    return {
+        "message": f"Invitation sent to {payload.email}.",
+        "admin": _format_admin_account_row(created),
+        "email_status": email_result["status"],
+    }
+
+
+@router.patch("/admins/{target_id}/status")
+def update_admin_account_status(
+    target_id: str,
+    payload: AdminStatusUpdateRequest,
+    super_admin: dict[str, Any] = Depends(require_super_admin),
+) -> dict[str, Any]:
+    """Super Admin enables or disables an admin account (prevents self-lockout)."""
+    if target_id == super_admin["id"] and not payload.is_active:
+        raise HTTPException(status_code=400, detail="You cannot disable your own Super Admin account.")
+
+    now = utc_now_iso()
+    with get_db() as db:
+        target = db.fetch_one(
+            "SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup, created_at FROM admin_users WHERE id = %s",
+            (target_id,),
+        )
+        if not target:
+            raise HTTPException(status_code=404, detail="Admin account not found.")
+
+        if target.get("role") == "super_admin" and not payload.is_active:
+            active_supers = db.fetch_one(
+                "SELECT COUNT(*) AS cnt FROM admin_users WHERE role = 'super_admin' AND is_active = TRUE"
+            )
+            if int((active_supers or {}).get("cnt") or 0) <= 1:
+                raise HTTPException(status_code=400, detail="Cannot disable the last active Super Admin account.")
+
+        db.execute(
+            "UPDATE admin_users SET is_active = %s, updated_at = %s WHERE id = %s",
+            (payload.is_active, now, target_id),
+        )
+        updated = db.fetch_one(
+            "SELECT id, first_name, middle_name, last_name, email, role, is_active, must_complete_setup, created_at FROM admin_users WHERE id = %s",
+            (target_id,),
+        )
+
+    invalidate_auth_cache("meso_admin", target_id)
+    assert updated is not None
+    return {
+        "message": f"Admin account {'enabled' if payload.is_active else 'disabled'}.",
+        "admin": _format_admin_account_row(updated),
+    }
+
+
+@router.post("/admins/{target_id}/resend-invite")
+def resend_admin_invite(
+    target_id: str,
+    super_admin: dict[str, Any] = Depends(require_super_admin),
+) -> dict[str, Any]:
+    """Generates a fresh temporary password and re-emails the invitation for an admin still pending setup."""
+    temp_password = generate_temp_password()
+    now = utc_now_iso()
+
+    with get_db() as db:
+        target = db.fetch_one(
+            "SELECT id, email, is_active, must_complete_setup FROM admin_users WHERE id = %s",
+            (target_id,),
+        )
+        if not target:
+            raise HTTPException(status_code=404, detail="Admin account not found.")
+        if not parse_bool(target.get("is_active")):
+            raise HTTPException(status_code=400, detail="Re-enable this admin account before resending an invite.")
+        if not parse_bool(target.get("must_complete_setup")):
+            raise HTTPException(status_code=400, detail="This admin has already completed account setup.")
+
+        email_result = send_admin_invite_email(
+            recipient_email=target["email"],
+            temp_password=temp_password,
+            invited_by_name=super_admin.get("display_name") or None,
+        )
+        if email_result["status"] == "failed":
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to resend invitation email. Verify your Mailjet or Gmail SMTP settings.",
+            )
+
+        db.execute(
+            "UPDATE admin_users SET password_hash = %s, updated_at = %s WHERE id = %s",
+            (hash_password(temp_password), now, target_id),
+        )
+
+    invalidate_auth_cache("meso_admin", target_id)
+    return {
+        "message": f"New invitation sent to {target['email']}.",
+        "email_status": email_result["status"],
     }
 
 

@@ -89,7 +89,7 @@ def seed_initial_data() -> None:
     now = utc_now_iso()
 
     with get_db() as db:
-        # 1. Seed default MESO Admin
+        # 1. Seed default MESO Super Admin
         existing_admin = db.fetch_one(
             "SELECT id FROM admin_users WHERE email = %s",
             (settings.ADMIN_DEFAULT_EMAIL,),
@@ -99,9 +99,9 @@ def seed_initial_data() -> None:
                 """
                 INSERT INTO admin_users (
                     id, first_name, middle_name, last_name, email,
-                    password_hash, role, is_active, created_at, updated_at
+                    password_hash, role, is_active, must_complete_setup, created_at, updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, 'meso_admin', %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, 'super_admin', %s, %s, %s, %s)
                 """,
                 (
                     str(uuid.uuid4()),
@@ -111,11 +111,24 @@ def seed_initial_data() -> None:
                     settings.ADMIN_DEFAULT_EMAIL,
                     hash_password(settings.ADMIN_DEFAULT_PASSWORD),
                     True,
+                    False,
                     now,
                     now,
                 ),
             )
-            logger.info("Seeded default MESO Admin account: %s", settings.ADMIN_DEFAULT_EMAIL)
+            logger.info("Seeded default MESO Super Admin account: %s", settings.ADMIN_DEFAULT_EMAIL)
+
+        # Ensure at least one active admin is promoted to super_admin
+        has_super = db.fetch_one("SELECT id FROM admin_users WHERE role = 'super_admin' LIMIT 1")
+        if not has_super:
+            earliest = db.fetch_one(
+                "SELECT id FROM admin_users WHERE is_active = TRUE ORDER BY created_at ASC LIMIT 1"
+            )
+            if earliest:
+                db.execute(
+                    "UPDATE admin_users SET role = 'super_admin', updated_at = %s WHERE id = %s",
+                    (now, earliest["id"]),
+                )
 
         # 1b. Seed default Official Form Signatories if missing
         default_signatories = [

@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'meso_admin',
     is_active INTEGER NOT NULL DEFAULT 1,
+    must_complete_setup INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -453,6 +454,9 @@ def init_database() -> None:
         raw.execute("PRAGMA journal_mode = WAL;")
         raw.execute("PRAGMA foreign_keys = ON;")
         raw.executescript(SQLITE_SCHEMA_SQL)
+        cols = {row[1] for row in raw.execute("PRAGMA table_info(admin_users)").fetchall()}
+        if "must_complete_setup" not in cols:
+            raw.execute("ALTER TABLE admin_users ADD COLUMN must_complete_setup INTEGER NOT NULL DEFAULT 0;")
         raw.commit()
     finally:
         raw.close()

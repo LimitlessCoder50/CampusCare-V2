@@ -92,6 +92,53 @@ class AdminLoginRequest(BaseModel):
         return v.strip().lower()
 
 
+class AdminCreateRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, v: str) -> str:
+        email = v.strip().lower()
+        if "@" not in email or "." not in email.split("@")[-1] or " " in email:
+            raise ValueError("Enter a valid email address.")
+        return email
+
+
+class AdminStatusUpdateRequest(BaseModel):
+    is_active: bool
+
+
+class AdminCompleteSetupRequest(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=80)
+    middle_name: str | None = Field(default=None, max_length=80)
+    last_name: str = Field(..., min_length=1, max_length=80)
+    new_password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("first_name")
+    @classmethod
+    def clean_first(cls, v: str) -> str:
+        return _clean_required_name(v, "First name")
+
+    @field_validator("middle_name")
+    @classmethod
+    def clean_middle(cls, v: str | None) -> str | None:
+        return _clean_optional_middle(v)
+
+    @field_validator("last_name")
+    @classmethod
+    def clean_last(cls, v: str) -> str:
+        return _clean_required_name(v, "Last name")
+
+    @field_validator("new_password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        ok, err = validate_strong_password(v)
+        if not ok:
+            raise ValueError(err)
+        return v
+
+
 class AdminProfileUpdateRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=80)
     middle_name: str | None = Field(default=None, max_length=80)
