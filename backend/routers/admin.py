@@ -1012,13 +1012,21 @@ def get_work_request_detail(
         if include_roster:
             roster = db.fetch_all(
                 """
-                SELECT id, sort_order, first_name, middle_name, last_name, phone_number, specializations, status
-                FROM maintenance_personnel
-                ORDER BY sort_order ASC, last_name ASC, first_name ASC
+                SELECT
+                    p.id, p.sort_order, p.first_name, p.middle_name, p.last_name,
+                    p.phone_number, p.specializations, p.status,
+                    SUM(CASE WHEN w.status = 'in_progress' THEN 1 ELSE 0 END) AS active_jobs
+                FROM maintenance_personnel p
+                LEFT JOIN work_request_assignments a ON a.personnel_id = p.id
+                LEFT JOIN work_requests w ON w.id = a.work_request_id
+                GROUP BY p.id, p.sort_order, p.first_name, p.middle_name, p.last_name,
+                         p.phone_number, p.specializations, p.status
+                ORDER BY p.sort_order ASC, p.last_name ASC, p.first_name ASC
                 """
             )
             for p in roster:
                 p["specializations"] = parse_json_list(p.get("specializations"))
+                p["active_jobs"] = int(p.get("active_jobs") or 0)
                 _attach_person_display_name(p)
 
     return {"request": req, "personnel_roster": roster, "signatories": get_official_signatories()}

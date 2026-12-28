@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from datetime import date, datetime
 import time
 from typing import Any
@@ -196,17 +197,28 @@ def find_auto_matched_personnel(
     db: DBConnection,
     request_type: str,
     request_type_other: str | None = None,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Returns all ACTIVE maintenance personnel whose specializations match any selected
+    Returns ACTIVE maintenance personnel whose specializations match any selected
     `request_type` (or custom `request_type_other` items when 'Others' is selected).
+    Prioritizes available personnel (zero active `in_progress` jobs). If fewer available
+    workers exist than `limit` (e.g. all matching workers are busy), randomly selects the
+    remaining slots from busy matching personnel.
     """
     rows = db.fetch_all(
         """
-        SELECT id, sort_order, first_name, middle_name, last_name, phone_number, specializations, status
-        FROM maintenance_personnel
-        WHERE status = 'active'
-        ORDER BY sort_order ASC, last_name ASC, first_name ASC
+        SELECT
+            p.id, p.sort_order, p.first_name, p.middle_name, p.last_name,
+            p.phone_number, p.specializations, p.status,
+            SUM(CASE WHEN w.status = 'in_progress' THEN 1 ELSE 0 END) AS active_jobs
+        FROM maintenance_personnel p
+        LEFT JOIN work_request_assignments a ON a.personnel_id = p.id
+        LEFT JOIN work_requests w ON w.id = a.work_request_id
+        WHERE p.status = 'active'
+        GROUP BY p.id, p.sort_order, p.first_name, p.middle_name, p.last_name,
+                 p.phone_number, p.specializations, p.status
+        ORDER BY p.sort_order ASC, p.last_name ASC, p.first_name ASC
         """
     )
     targets = {t.lower() for t in parse_request_types(request_type)}
@@ -216,15 +228,27 @@ def find_auto_matched_personnel(
             if cleaned:
                 targets.add(cleaned)
 
-    matched: list[dict[str, Any]] = []
+    available: list[dict[str, Any]] = []
+    busy: list[dict[str, Any]] = []
     for row in rows:
         specs = parse_json_list(row.get("specializations"))
         spec_lowers = {s.strip().lower() for s in specs}
         if targets & spec_lowers:
             row["specializations"] = specs
+            row["active_jobs"] = int(row.get("active_jobs") or 0)
             row["display_name"] = format_person_name(row.get("first_name"), row.get("middle_name"), row.get("last_name"))
-            matched.append(row)
-    return matched
+            if row["active_jobs"] == 0:
+                available.append(row)
+            else:
+                busy.append(row)
+
+    if busy:
+        random.shuffle(busy)
+
+    ordered = available + busy
+    if limit is not None and limit > 0:
+        return ordered[:limit]
+    return ordered
 
 
 def fetch_assignments_for_requests(

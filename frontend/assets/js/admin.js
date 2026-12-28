@@ -687,6 +687,10 @@
       const bMatch = hasMatchingSpec(b) ? 1 : 0;
       if (aMatch !== bMatch) return bMatch - aMatch;
 
+      const aBusy = Number(a.active_jobs || 0) > 0 ? 1 : 0;
+      const bBusy = Number(b.active_jobs || 0) > 0 ? 1 : 0;
+      if (aBusy !== bBusy) return aBusy - bBusy;
+
       return (a.sort_order || 0) - (b.sort_order || 0);
     });
 
@@ -695,6 +699,12 @@
         const assigned = assignedMap[p.id];
         const isInactive = p.status === "inactive";
         const isDisabled = isInactive || staffLocked;
+        const activeJobs = Number(p.active_jobs || 0);
+        const availabilityBadge = isInactive
+          ? ""
+          : activeJobs === 0
+          ? `<span class="status-pill status-active" style="font-size:0.7rem;padding:0.1rem 0.5rem;">Available</span>`
+          : `<span class="status-pill status-in_progress" style="font-size:0.7rem;padding:0.1rem 0.5rem;">${activeJobs} active ${activeJobs === 1 ? "job" : "jobs"}</span>`;
         const specText = formatSpecializations(p.specializations).join(", ");
         const meta = specText ? [specText] : [];
         if (assigned && assigned.is_auto_matched) meta.push("Auto-matched");
@@ -706,9 +716,12 @@
           <label class="personnel-check-row ${isInactive ? "opacity-50" : ""}" style="${staffLocked ? "cursor: default;" : ""}">
             <input type="checkbox" class="form-check-input mt-1 triage-staff-cb" value="${escapeHtml(p.id)}" ${assigned ? "checked" : ""} ${isDisabled ? "disabled" : ""} />
             <div class="flex-grow-1 min-w-0">
-              <div class="d-flex justify-content-between align-items-baseline gap-2">
-                <span class="fw-semibold">${escapeHtml(formatName(p))}</span>
-                <span class="text-muted-cc tabular-nums" style="font-size:0.8rem;">${escapeHtml(p.phone_number)}</span>
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
+                  <span class="fw-semibold">${escapeHtml(formatName(p))}</span>
+                  ${availabilityBadge}
+                </div>
+                <span class="text-muted-cc tabular-nums flex-shrink-0" style="font-size:0.8rem;">${escapeHtml(p.phone_number)}</span>
               </div>
               <div class="text-muted-cc" style="font-size:0.8rem;">${escapeHtml(meta.join(" · "))}</div>
             </div>
@@ -759,10 +772,9 @@
   async function openTriageDrawer(requestId) {
     setAlert("triageAlert", "");
     try {
-      // Skip fetching roster from DB if we already cached it in memory
-      const needRoster = !cachedRoster;
-      const data = await apiFetch(`/api/admin/requests/${encodeURIComponent(requestId)}?include_roster=${needRoster}`);
-      if (needRoster) cachedRoster = data.personnel_roster || [];
+      // Always fetch fresh roster with live active_jobs availability counts
+      const data = await apiFetch(`/api/admin/requests/${encodeURIComponent(requestId)}?include_roster=true`);
+      cachedRoster = data.personnel_roster || [];
       renderTriageDrawer(data.request, cachedRoster);
       triageOffcanvas.show();
     } catch (err) {

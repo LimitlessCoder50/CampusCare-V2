@@ -134,8 +134,8 @@ async def submit_work_request(
     if ts_clean and tf_clean and d_start == d_finish and tf_clean <= ts_clean:
         raise HTTPException(status_code=422, detail="Time Finish must be later than Time Start for same-day requests.")
 
-    # Validate optional personnel needed
-    parsed_personnel_needed: int | None = None
+    # Validate optional personnel needed (defaults to 1 when omitted)
+    parsed_personnel_needed: int = 1
     if personnel_needed is not None and personnel_needed.strip() != "":
         try:
             parsed_personnel_needed = int(personnel_needed.strip())
@@ -241,7 +241,9 @@ async def submit_work_request(
         """Runs right after HTTP response: auto-matches personnel in 1 bulk INSERT, then emails MESO Admin."""
         try:
             with get_db() as db:
-                matched_staff = find_auto_matched_personnel(db, type_clean, other_clean)
+                matched_staff = find_auto_matched_personnel(
+                    db, type_clean, other_clean, limit=parsed_personnel_needed
+                )
                 if matched_staff:
                     placeholders = ", ".join("(%s, %s, %s, %s)" for _ in matched_staff)
                     assign_params: list[Any] = []
