@@ -30,6 +30,7 @@
   const timeStartEl = document.getElementById("timeStart");
   const timeFinishEl = document.getElementById("timeFinish");
   const durationEl = document.getElementById("timeDurationPreview");
+  const personnelNeededEl = document.getElementById("personnelNeeded");
 
   const photoInput = document.getElementById("photoInput");
   const photoDropzone = document.getElementById("photoDropzone");
@@ -99,6 +100,17 @@
     el.addEventListener("change", refreshDuration);
     el.addEventListener("input", refreshDuration);
   });
+
+  function normalizePersonnelNeeded() {
+    const parsed = parseInt(String(personnelNeededEl.value || "").trim(), 10);
+    const normalized = Number.isNaN(parsed) || parsed < 1 ? 1 : Math.min(parsed, 100);
+    personnelNeededEl.value = String(normalized);
+    personnelNeededEl.classList.remove("is-invalid");
+    return normalized;
+  }
+
+  personnelNeededEl.addEventListener("blur", normalizePersonnelNeeded);
+  personnelNeededEl.addEventListener("change", normalizePersonnelNeeded);
 
   // Photo picker & preview
   function handleSelectedPhoto(file) {
@@ -243,8 +255,8 @@
     formData.append("date_finish", dateFinishEl.value);
     if (timeStartEl.value) formData.append("time_start", timeStartEl.value);
     if (timeFinishEl.value) formData.append("time_finish", timeFinishEl.value);
-    const pNeeded = document.getElementById("personnelNeeded").value.trim();
-    if (pNeeded) formData.append("personnel_needed", pNeeded);
+    const pNeeded = normalizePersonnelNeeded();
+    formData.append("personnel_needed", String(pNeeded));
     const matAvail = document.getElementById("materialsAvailability").value || "Not Applicable";
     formData.append("materials_availability", matAvail);
 
@@ -323,6 +335,7 @@
     dateStartEl.value = todayIso;
     dateFinishEl.value = todayIso;
     durationEl.value = "";
+    personnelNeededEl.value = "1";
     otherTypeGroup.classList.add("d-none");
     otherTypeInput.required = false;
     selectedFile = null;
