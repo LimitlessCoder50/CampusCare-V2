@@ -482,6 +482,15 @@
   function enterAuth() {
     personnelInactivityGuard.stop();
     currentStaff = null;
+    activationPhone = "";
+    activationToken = "";
+    step1Form.reset();
+    step2Form.reset();
+    step3Form.reset();
+    otpGroup.reset();
+    loginPasswordInput.value = "";
+    showActivateStep(1);
+    setAuthMode("login");
     bootLoader.classList.add("d-none");
     dashboardShell.classList.add("d-none");
     dashboardView.classList.add("d-none");

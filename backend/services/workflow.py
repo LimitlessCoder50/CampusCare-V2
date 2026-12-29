@@ -368,17 +368,54 @@ def format_work_request_row(
     return out
 
 
+def _format_sms_date(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return "N/A"
+    try:
+        dt = date.fromisoformat(text[:10])
+        return dt.strftime("%b %d, %Y").replace(" 0", " ")
+    except ValueError:
+        return text
+
+
+def _format_sms_time(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    try:
+        tm = datetime.strptime(text[:5], "%H:%M")
+        return tm.strftime("%I:%M %p").lstrip("0")
+    except ValueError:
+        return text
+
+
 def build_dispatch_sms(work_request: dict[str, Any], personnel_name: str) -> str:
     req_type = format_request_type_display(
         work_request.get("request_type"), work_request.get("request_type_other")
     )
-    schedule = f"{work_request['date_start']} to {work_request['date_finish']}"
-    if work_request.get("time_start") and work_request.get("time_finish"):
-        schedule += f" ({work_request['time_start']}-{work_request['time_finish']})"
+    d_start = _format_sms_date(work_request.get("date_start"))
+    d_finish = _format_sms_date(work_request.get("date_finish"))
+    date_part = d_start if d_start == d_finish else f"{d_start} - {d_finish}"
+
+    t_start = _format_sms_time(work_request.get("time_start"))
+    t_finish = _format_sms_time(work_request.get("time_finish"))
+    if t_start and t_finish:
+        schedule = f"{date_part} | {t_start} - {t_finish}"
+    elif t_start:
+        schedule = f"{date_part} | {t_start}"
+    else:
+        schedule = f"{date_part} | Time not specified"
+
+    raw_desc = " ".join(str(work_request.get("description_of_work") or "").split())
+    desc = (raw_desc[:177] + "...") if len(raw_desc) > 180 else (raw_desc or "N/A")
+
     return (
-        f"EVSU-OC MESO Dispatch [{work_request['tracking_code']}]: "
-        f"{req_type} at {work_request['location']} "
-        f"({work_request['requesting_office']}). "
-        f"Schedule: {schedule}. "
-        f"Open CampusCare Personnel Portal to view photo & mark completed."
+        "EVSU-OC MESO Work Assignment\n\n"
+        f"Tracking Code: {work_request['tracking_code']}\n"
+        f"Work Type: {req_type}\n"
+        f"Location: {work_request['location']}\n"
+        f"Description: {desc}\n"
+        f"Schedule: {schedule}\n\n"
+        "Open CampusCare Personnel Portal to view details and mark completed."
     )
