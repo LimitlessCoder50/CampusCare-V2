@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS work_requests (
     dispatched_at TEXT,
     completed_at TEXT,
     completion_remarks TEXT,
+    completion_photo_url TEXT,
     completed_by_name TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -457,6 +458,9 @@ def init_database() -> None:
         cols = {row[1] for row in raw.execute("PRAGMA table_info(admin_users)").fetchall()}
         if "must_complete_setup" not in cols:
             raw.execute("ALTER TABLE admin_users ADD COLUMN must_complete_setup INTEGER NOT NULL DEFAULT 0;")
+        wr_cols = {row[1] for row in raw.execute("PRAGMA table_info(work_requests)").fetchall()}
+        if "completion_photo_url" not in wr_cols:
+            raw.execute("ALTER TABLE work_requests ADD COLUMN completion_photo_url TEXT;")
         raw.commit()
     finally:
         raw.close()

@@ -311,11 +311,35 @@
             <div class="text-muted-cc" style="font-size: 0.8rem;">Selected Job</div>
             <div id="completeJobSummary" class="fw-bold mt-1" style="font-size: 0.975rem;"></div>
           </div>
+          <div class="mb-3">
+            <label for="completePhotoInput" class="form-label fw-semibold">
+              Proof of Completion Photo <span class="text-danger">*</span>
+            </label>
+            <input type="file" id="completePhotoInput" accept="image/*" capture="environment" class="d-none" />
+            <div id="completePhotoDropzone" class="photo-dropzone p-3" tabindex="0" role="button"
+              aria-label="Capture or choose completion proof photo">
+              <div id="completePhotoEmpty">
+                <i class="bi bi-camera fs-3" style="color: var(--evsu-maroon);"></i>
+                <div class="fw-semibold mt-1" style="font-size: 0.92rem;">Take a photo or choose an image</div>
+                <div class="text-muted-cc" style="font-size: 0.78rem;">JPEG, PNG, WEBP, or HEIC up to 10 MB</div>
+              </div>
+              <div id="completePhotoPreviewWrap" class="d-none">
+                <img id="completePhotoPreviewImg" src="" alt="Completion proof preview" class="photo-preview-img mb-2"
+                  style="max-height: 200px;" />
+                <div class="d-flex align-items-center justify-content-between gap-2 text-start">
+                  <span id="completePhotoMeta" class="text-muted-cc text-truncate" style="font-size: 0.8rem;"></span>
+                  <button type="button" id="replaceCompletePhotoBtn" class="btn btn-sm btn-outline-secondary">Change
+                    photo</button>
+                </div>
+              </div>
+            </div>
+            <div id="completePhotoError" class="cc-field-error d-none" role="alert"></div>
+          </div>
           <div class="mb-2">
             <label for="completionRemarksInput" class="form-label fw-semibold">
               What work did you finish? <span class="text-muted-cc fw-normal">(optional)</span>
             </label>
-            <textarea class="form-control" id="completionRemarksInput" rows="4" style="font-size: 1rem;"
+            <textarea class="form-control" id="completionRemarksInput" rows="3" style="font-size: 1rem;"
               placeholder="Example: Replaced the broken breaker and checked all classroom lights."></textarea>
           </div>
           <div id="completeJobError" class="alert alert-danger mt-3 mb-0 d-none"></div>
@@ -350,7 +374,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/assets/js/api.js?v=2.70"></script>
-  <script src="/assets/js/personnel.js?v=2.71"></script>
+  <script src="/assets/js/personnel.js?v=2.72"></script>
 </body>
 
 </html>

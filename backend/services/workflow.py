@@ -341,6 +341,7 @@ def format_work_request_row(
         "campus_director_approved_at": row.get("campus_director_approved_at"),
         "rejection_reason": row.get("rejection_reason"),
         "completion_remarks": row.get("completion_remarks"),
+        "completion_photo_url": row.get("completion_photo_url"),
         "completed_by_name": row.get("completed_by_name"),
         "dispatched_at": row.get("dispatched_at"),
         "completed_at": row.get("completed_at"),

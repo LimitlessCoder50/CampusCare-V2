@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 
 from backend.config import (
     OTP_EXPIRE_SECONDS,
@@ -19,7 +19,7 @@ from backend.schemas import (
     ActivateVerifyOTP,
     PersonnelLoginRequest,
     PersonnelMaterialsUpdateRequest,
-    WorkRequestCompleteRequest,
+    sanitize_multiline,
 )
 from backend.security import (
     PERSONNEL_COOKIE_NAME,
@@ -38,6 +38,7 @@ from backend.security import (
 )
 from backend.services.events import publish_admin_event
 from backend.services.sms_service import send_sms
+from backend.services.storage import prepare_request_photo, store_request_photo_bytes
 from backend.services.workflow import fetch_assignments_for_requests, format_work_request_row
 
 router = APIRouter(prefix="/api/personnel", tags=["Maintenance Personnel"])
@@ -500,14 +501,14 @@ def list_assigned_jobs(
 
 
 @router.post("/jobs/{request_id}/complete")
-def personnel_complete_job(
+async def personnel_complete_job(
     request_id: str,
-    payload: WorkRequestCompleteRequest,
+    photo: UploadFile = File(...),
+    completion_remarks: str | None = Form(default=None),
     person: dict[str, Any] = Depends(get_current_personnel),
 ) -> dict[str, Any]:
-    """Assigned Maintenance Personnel adds completion remarks and marks ticket Completed."""
-    now = utc_now_iso()
-    with get_db() as db:
+    """Assigned Maintenance Personnel uploads proof photo (+ optional remarks) and marks ticket Completed."""
+    with get_db(readonly=True) as db:
         assignment = db.fetch_one(
             """
             SELECT a.work_request_id, w.status, w.tracking_code
@@ -528,17 +529,24 @@ def personnel_complete_job(
                 detail=f"Only in-progress jobs can be marked completed (current status: {assignment['status']}).",
             )
 
+    cleaned_remarks = sanitize_multiline(completion_remarks or "")[:1000] or "Work completed."
+    raw_bytes, content_type, filename, completion_photo_url = await prepare_request_photo(photo)
+    await store_request_photo_bytes(raw_bytes, content_type, filename)
+
+    now = utc_now_iso()
+    with get_db() as db:
         db.execute(
             """
             UPDATE work_requests
             SET status = 'completed',
                 completed_at = %s,
                 completion_remarks = %s,
+                completion_photo_url = %s,
                 completed_by_name = %s,
                 updated_at = %s
             WHERE id = %s
             """,
-            (now, payload.completion_remarks, person["display_name"], now, request_id),
+            (now, cleaned_remarks, completion_photo_url, person["display_name"], now, request_id),
         )
         updated = db.fetch_one("SELECT * FROM work_requests WHERE id = %s", (request_id,))
         assignments_map = fetch_assignments_for_requests(db, [request_id], include_phone=False)

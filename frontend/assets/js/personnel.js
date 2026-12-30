@@ -20,6 +20,7 @@
     evaluatePasswordChecklist,
     createCooldownTimer,
     createInactivityGuard,
+    compressImageFile,
     showToast,
   } = window.CampusCare;
 
@@ -76,6 +77,14 @@
   const jobTabs = document.querySelectorAll("#jobStatusTabs button[data-status]");
   const completeModalEl = document.getElementById("completeJobModal");
   const completeModal = new window.bootstrap.Modal(completeModalEl);
+  const completePhotoInput = document.getElementById("completePhotoInput");
+  const completePhotoDropzone = document.getElementById("completePhotoDropzone");
+  const completePhotoEmpty = document.getElementById("completePhotoEmpty");
+  const completePhotoPreviewWrap = document.getElementById("completePhotoPreviewWrap");
+  const completePhotoPreviewImg = document.getElementById("completePhotoPreviewImg");
+  const completePhotoMeta = document.getElementById("completePhotoMeta");
+  const completePhotoError = document.getElementById("completePhotoError");
+  const replaceCompletePhotoBtn = document.getElementById("replaceCompletePhotoBtn");
   const photoModal = new window.bootstrap.Modal(document.getElementById("photoLightboxModal"));
 
   let currentStaff = null;
@@ -85,6 +94,8 @@
   let activationToken = "";
   let expiryTimer = null;
   let expiryRemaining = 0;
+  let completeProofFile = null;
+  let completeProofPreviewUrl = null;
 
   const personnelInactivityGuard = createInactivityGuard({
     timeoutMinutes: 90,
@@ -565,6 +576,17 @@
               <i class="bi bi-check-circle-fill me-1"></i>Finished on ${escapeHtml(formatDateTime(job.completed_at))}
             </div>
             <div>${escapeHtml(job.completion_remarks || "Marked as done.")}</div>
+            ${
+              job.completion_photo_url
+                ? `<div class="mt-2">
+                     <button type="button" class="btn btn-sm btn-outline-success btn-view-photo"
+                       data-src="${escapeHtml(job.completion_photo_url)}"
+                       data-title="${escapeHtml(job.tracking_code)} — Completion Proof">
+                       <i class="bi bi-image me-1"></i>View Completion Proof Photo
+                     </button>
+                   </div>`
+                : ""
+            }
           </div>
         `
         : `
@@ -682,6 +704,69 @@
     `;
   }
 
+  function resetCompleteProofPhoto() {
+    completeProofFile = null;
+    if (completeProofPreviewUrl) {
+      URL.revokeObjectURL(completeProofPreviewUrl);
+      completeProofPreviewUrl = null;
+    }
+    completePhotoInput.value = "";
+    completePhotoPreviewImg.src = "";
+    completePhotoMeta.textContent = "";
+    completePhotoEmpty.classList.remove("d-none");
+    completePhotoPreviewWrap.classList.add("d-none");
+    completePhotoDropzone.classList.remove("cc-field-invalid");
+    completePhotoError.classList.add("d-none");
+    completePhotoError.textContent = "";
+  }
+
+  function handleCompleteProofFile(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      completePhotoError.textContent = "Please choose a valid image file (JPEG, PNG, WEBP, GIF, or HEIC).";
+      completePhotoError.classList.remove("d-none");
+      completePhotoDropzone.classList.add("cc-field-invalid");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      completePhotoError.textContent = "Photo is larger than 10 MB. Please choose a smaller image.";
+      completePhotoError.classList.remove("d-none");
+      completePhotoDropzone.classList.add("cc-field-invalid");
+      return;
+    }
+    completeProofFile = file;
+    if (completeProofPreviewUrl) URL.revokeObjectURL(completeProofPreviewUrl);
+    completeProofPreviewUrl = URL.createObjectURL(file);
+    completePhotoPreviewImg.src = completeProofPreviewUrl;
+    const sizeText = file.size >= 1048576 ? `${(file.size / 1048576).toFixed(2)} MB` : `${Math.round(file.size / 1024)} KB`;
+    completePhotoMeta.textContent = `${file.name} (${sizeText})`;
+    completePhotoEmpty.classList.add("d-none");
+    completePhotoPreviewWrap.classList.remove("d-none");
+    completePhotoDropzone.classList.remove("cc-field-invalid");
+    completePhotoError.classList.add("d-none");
+    completePhotoError.textContent = "";
+  }
+
+  completePhotoDropzone.addEventListener("click", (e) => {
+    if (e.target.closest("#replaceCompletePhotoBtn")) return;
+    completePhotoInput.click();
+  });
+  completePhotoDropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      completePhotoInput.click();
+    }
+  });
+  replaceCompletePhotoBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    completePhotoInput.click();
+  });
+  completePhotoInput.addEventListener("change", () => {
+    if (completePhotoInput.files && completePhotoInput.files[0]) {
+      handleCompleteProofFile(completePhotoInput.files[0]);
+    }
+  });
+
   function bindJobCardActions(jobs) {
     const jobMap = Object.fromEntries(jobs.map((j) => [j.id, j]));
     jobsListContainer.querySelectorAll(".btn-complete-job").forEach((btn) => {
@@ -692,6 +777,7 @@
         document.getElementById("completeJobSummary").textContent = `${job.tracking_code} — ${job.location} (${job.requesting_office})`;
         document.getElementById("completionRemarksInput").value = "";
         document.getElementById("completeJobError").classList.add("d-none");
+        resetCompleteProofPhoto();
         completeModal.show();
       });
     });
@@ -728,23 +814,40 @@
     });
   }
 
-  // Mark Completed Submit (completion remarks are optional)
+  // Mark Completed Submit (proof photo required; completion remarks optional)
   document.getElementById("completeJobForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("completeJobError");
     const remarksInput = document.getElementById("completionRemarksInput");
     errEl.classList.add("d-none");
     remarksInput.classList.remove("is-invalid");
+
+    if (!completeProofFile) {
+      completePhotoDropzone.classList.add("cc-field-invalid");
+      completePhotoError.textContent = "Attach a completion proof photo before marking as done.";
+      completePhotoError.classList.remove("d-none");
+      completePhotoDropzone.focus();
+      return;
+    }
+
     const jobId = document.getElementById("completeJobId").value;
     const remarks = remarksInput.value.trim();
     const btn = document.getElementById("confirmCompleteBtn");
+    const origHtml = btn.innerHTML;
     btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Saving...';
     try {
+      const compressed = await compressImageFile(completeProofFile);
+      const formData = new FormData();
+      formData.append("photo", compressed, compressed.name || "completion-proof.jpg");
+      if (remarks) formData.append("completion_remarks", remarks);
+
       const data = await apiFetch(`/api/personnel/jobs/${encodeURIComponent(jobId)}/complete`, {
         method: "POST",
-        body: JSON.stringify({ completion_remarks: remarks || null }),
+        body: formData,
       });
       completeModal.hide();
+      resetCompleteProofPhoto();
       showToast(data.message || "Job marked as done!", "success");
       loadJobs();
     } catch (err) {
@@ -752,6 +855,7 @@
       errEl.classList.remove("d-none");
     } finally {
       btn.disabled = false;
+      btn.innerHTML = origHtml;
     }
   });
 

@@ -26,6 +26,7 @@
     evaluatePasswordChecklist,
     createCooldownTimer,
     createInactivityGuard,
+    compressImageFile,
     showToast,
   } = window.CampusCare;
 
@@ -74,6 +75,8 @@
   let forgotResetToken = "";
   let liveEventSource = null;
   let liveRefreshTimer = null;
+  let adminCompleteProofFile = null;
+  let adminCompleteProofPreviewUrl = null;
 
   const adminInactivityGuard = createInactivityGuard({
     timeoutMinutes: 90,
@@ -622,10 +625,26 @@
     $("triageSelectedCount").textContent = `${getCheckedStaffIds().length} selected`;
   };
 
+  function resetAdminCompleteProofPhoto() {
+    adminCompleteProofFile = null;
+    if (adminCompleteProofPreviewUrl) {
+      URL.revokeObjectURL(adminCompleteProofPreviewUrl);
+      adminCompleteProofPreviewUrl = null;
+    }
+    $("adminCompletePhotoInput").value = "";
+    $("adminCompletePhotoPreviewImg").src = "";
+    $("adminCompletePhotoMeta").textContent = "";
+    $("adminCompletePhotoEmpty").classList.remove("d-none");
+    $("adminCompletePhotoPreviewWrap").classList.add("d-none");
+    $("adminCompletePhotoDropzone").classList.remove("cc-field-invalid");
+    $("adminCompletePhotoError").classList.add("d-none");
+    $("adminCompletePhotoError").textContent = "";
+  }
+
   function renderTriageDrawer(req, roster) {
     currentTicket = req;
     $("triageRejectBox").classList.add("d-none");
-    $("triageCompleteBox").classList.add("d-none");
+    resetAdminCompleteProofPhoto();
 
     $("triageOffcanvasLabel").textContent = `Work Request ${req.tracking_code}`;
     $("triageHeaderSub").textContent = `${req.requesting_office} · ${req.location}`;
@@ -648,8 +667,16 @@
 
     const resBox = $("triageResolutionBox");
     if (req.status === "completed") {
+      const proofHtml = req.completion_photo_url
+        ? `<div class="mt-2 pt-2 border-top border-success-subtle">
+             <div class="small fw-semibold mb-1">Completion Proof Photo</div>
+             <a href="${escapeHtml(req.completion_photo_url)}" target="_blank" rel="noopener" class="d-inline-block">
+               <img src="${escapeHtml(req.completion_photo_url)}" alt="Completion proof photo" class="photo-preview-img" style="max-height: 220px;" />
+             </a>
+           </div>`
+        : "";
       resBox.className = "alert alert-success mb-4";
-      resBox.innerHTML = `<strong>Completed on ${escapeHtml(formatDateTime(req.completed_at))}</strong> by ${escapeHtml(req.completed_by_name || "MESO")}<div class="mt-1">${escapeHtml(req.completion_remarks || "")}</div>`;
+      resBox.innerHTML = `<strong>Completed on ${escapeHtml(formatDateTime(req.completed_at))}</strong> by ${escapeHtml(req.completed_by_name || "MESO")}<div class="mt-1">${escapeHtml(req.completion_remarks || "")}</div>${proofHtml}`;
     } else if (req.status === "rejected") {
       resBox.className = "alert alert-danger mb-4";
       resBox.innerHTML = `<strong>Rejected:</strong> ${escapeHtml(req.rejection_reason || "")}`;
@@ -742,11 +769,13 @@
     // - In Progress (Approved): Place On Hold + Mark as Done + Reject
     // - On Hold: Resume Work + (Mark as Done if previously dispatched) + Reject
     // - Completed / Rejected: hide action bar
+    const canComplete = isInProgress || (isOnHold && Boolean(req.dispatched_at));
     $("triageActionBar").classList.toggle("d-none", isClosed);
     $("btnDispatchTriage").classList.toggle("d-none", !isPending);
     $("btnResumeTriage").classList.toggle("d-none", !isOnHold);
     $("btnHoldTriage").classList.toggle("d-none", !isInProgress);
-    $("btnToggleCompleteBox").classList.toggle("d-none", !(isInProgress || (isOnHold && Boolean(req.dispatched_at))));
+    $("btnToggleCompleteBox").classList.toggle("d-none", !canComplete);
+    $("adminCompletePhotoGroup").classList.toggle("d-none", !canComplete);
     $("btnToggleRejectBox").classList.toggle("d-none", isClosed);
     $("triageMaterials").disabled = isClosed;
     $("triageAdminNotes").disabled = isClosed;
@@ -811,7 +840,7 @@
     try {
       const data = await apiFetch(`/api/admin/requests/${encodeURIComponent(prevTicket.id)}${pathSuffix}`, {
         method,
-        body: JSON.stringify(payload),
+        body: payload instanceof FormData ? payload : JSON.stringify(payload),
       });
       if (!optimistic) showToast(data.message, toastType);
       renderTriageDrawer(data.request, cachedRoster);
@@ -922,7 +951,6 @@
   });
 
   $("btnToggleRejectBox").addEventListener("click", () => {
-    $("triageCompleteBox").classList.add("d-none");
     $("triageRejectBox").classList.toggle("d-none");
     $("triageRejectReason").focus();
   });
@@ -935,16 +963,80 @@
     }
   });
 
-  $("btnToggleCompleteBox").addEventListener("click", () => {
-    $("triageRejectBox").classList.add("d-none");
-    $("triageCompleteBox").classList.toggle("d-none");
-    $("triageCompleteRemarks").focus();
+  function handleAdminCompleteProofFile(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      $("adminCompletePhotoError").textContent = "Please choose a valid image file (JPEG, PNG, WEBP, GIF, or HEIC).";
+      $("adminCompletePhotoError").classList.remove("d-none");
+      $("adminCompletePhotoDropzone").classList.add("cc-field-invalid");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      $("adminCompletePhotoError").textContent = "Photo is larger than 10 MB. Please choose a smaller image.";
+      $("adminCompletePhotoError").classList.remove("d-none");
+      $("adminCompletePhotoDropzone").classList.add("cc-field-invalid");
+      return;
+    }
+    adminCompleteProofFile = file;
+    if (adminCompleteProofPreviewUrl) URL.revokeObjectURL(adminCompleteProofPreviewUrl);
+    adminCompleteProofPreviewUrl = URL.createObjectURL(file);
+    $("adminCompletePhotoPreviewImg").src = adminCompleteProofPreviewUrl;
+    const sizeText = file.size >= 1048576 ? `${(file.size / 1048576).toFixed(2)} MB` : `${Math.round(file.size / 1024)} KB`;
+    $("adminCompletePhotoMeta").textContent = `${file.name} (${sizeText})`;
+    $("adminCompletePhotoEmpty").classList.add("d-none");
+    $("adminCompletePhotoPreviewWrap").classList.remove("d-none");
+    $("adminCompletePhotoDropzone").classList.remove("cc-field-invalid");
+    $("adminCompletePhotoError").classList.add("d-none");
+    $("adminCompletePhotoError").textContent = "";
+  }
+
+  $("adminCompletePhotoDropzone").addEventListener("click", (e) => {
+    if (e.target.closest("#replaceAdminCompletePhotoBtn")) return;
+    $("adminCompletePhotoInput").click();
   });
-  $("btnCancelAdminComplete").addEventListener("click", () => $("triageCompleteBox").classList.add("d-none"));
-  $("btnConfirmAdminComplete").addEventListener("click", async () => {
-    const remarks = $("triageCompleteRemarks").value.trim();
-    if (await runTriageAction("/complete", "POST", { completion_remarks: remarks || null }, "success", "btnConfirmAdminComplete")) {
-      $("triageCompleteRemarks").value = "";
+  $("adminCompletePhotoDropzone").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      $("adminCompletePhotoInput").click();
+    }
+  });
+  $("replaceAdminCompletePhotoBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("adminCompletePhotoInput").click();
+  });
+  $("adminCompletePhotoInput").addEventListener("change", () => {
+    if ($("adminCompletePhotoInput").files && $("adminCompletePhotoInput").files[0]) {
+      handleAdminCompleteProofFile($("adminCompletePhotoInput").files[0]);
+    }
+  });
+
+  $("btnToggleCompleteBox").addEventListener("click", async () => {
+    $("triageRejectBox").classList.add("d-none");
+    if (!adminCompleteProofFile) {
+      $("adminCompletePhotoDropzone").classList.add("cc-field-invalid");
+      $("adminCompletePhotoError").textContent = "Attach a completion proof photo before marking as done.";
+      $("adminCompletePhotoError").classList.remove("d-none");
+      $("adminCompletePhotoDropzone").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("adminCompletePhotoDropzone").focus();
+      return;
+    }
+    const btn = $("btnToggleCompleteBox");
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Completing...';
+    try {
+      const compressed = await compressImageFile(adminCompleteProofFile);
+      const formData = new FormData();
+      formData.append("photo", compressed, compressed.name || "completion-proof.jpg");
+      const notes = $("triageAdminNotes").value.trim();
+      if (notes) formData.append("completion_remarks", notes);
+
+      if (await runTriageAction("/complete", "POST", formData, "success", "btnToggleCompleteBox")) {
+        resetAdminCompleteProofPhoto();
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
     }
   });
 

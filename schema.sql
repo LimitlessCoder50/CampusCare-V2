@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS work_requests (
     dispatched_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     completion_remarks TEXT,
+    completion_photo_url TEXT,
     completed_by_name TEXT,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -246,6 +247,21 @@ VALUES
     ('recommending', NULL,  'Jude',    'I.', 'Jabilles', 'Head, Maintenance and Engineering Services Office (MESO)'),
     ('approved_by',  'Dr.', 'Maricel', 'A.', 'Gomez',    'Campus Director, EVSU-Ormoc Campus')
 ON CONFLICT (role_key) DO NOTHING;
+
+-- -----------------------------------------------------------------------------
+-- 8b. Enable Row Level Security (RLS) on All Application Tables
+--     The FastAPI backend uses a privileged PostgreSQL connection that bypasses
+--     RLS. Enabling RLS with no anon policies blocks direct public REST access.
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.admin_users              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_otps               ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.maintenance_personnel    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.personnel_otps           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.work_requests            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.work_request_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sms_logs                 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.email_logs               ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.official_signatories     ENABLE ROW LEVEL SECURITY;
 
 -- -----------------------------------------------------------------------------
 -- 9. Supabase Storage Bucket for Uploaded Request Photos

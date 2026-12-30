@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any, AsyncGenerator
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from backend.config import (
@@ -36,11 +36,11 @@ from backend.schemas import (
     OfficialSignatoriesUpdateRequest,
     PersonnelCreateRequest,
     PersonnelUpdateRequest,
-    WorkRequestCompleteRequest,
     WorkRequestDispatchRequest,
     WorkRequestHoldRequest,
     WorkRequestRejectRequest,
     WorkRequestTriageUpdate,
+    sanitize_multiline,
 )
 from backend.security import (
     ADMIN_COOKIE_NAME,
@@ -63,6 +63,7 @@ from backend.security import (
 from backend.services.email_service import send_admin_invite_email, send_admin_otp_email
 from backend.services.events import admin_event_bus
 from backend.services.sms_service import send_sms
+from backend.services.storage import prepare_request_photo, store_request_photo_bytes
 from backend.services.workflow import (
     build_dispatch_sms,
     fetch_assignments_for_requests,
@@ -1214,24 +1215,36 @@ def hold_work_request(
 
 
 @router.post("/requests/{request_id}/complete")
-def admin_complete_work_request(
+async def admin_complete_work_request(
     request_id: str,
-    payload: WorkRequestCompleteRequest,
+    photo: UploadFile = File(...),
+    completion_remarks: str | None = Form(default=None),
     admin: dict[str, Any] = Depends(get_current_admin),
 ) -> dict[str, Any]:
-    now = utc_now_iso()
-    with get_db() as db:
+    with get_db(readonly=True) as db:
         row = _get_request_or_404(db, request_id)
         if row["status"] == "rejected":
             raise HTTPException(status_code=400, detail="Cannot mark a rejected work request as completed.")
+
+    cleaned_remarks = sanitize_multiline(completion_remarks or "")[:1000] or "Work completed."
+    raw_bytes, content_type, filename, completion_photo_url = await prepare_request_photo(photo)
+    await store_request_photo_bytes(raw_bytes, content_type, filename)
+
+    now = utc_now_iso()
+    with get_db() as db:
         updated_row = db.fetch_one(
             """
             UPDATE work_requests
-            SET status = 'completed', completed_at = %s, completion_remarks = %s, completed_by_name = %s, updated_at = %s
+            SET status = 'completed',
+                completed_at = %s,
+                completion_remarks = %s,
+                completion_photo_url = %s,
+                completed_by_name = %s,
+                updated_at = %s
             WHERE id = %s
             RETURNING *
             """,
-            (now, payload.completion_remarks, f"{admin['display_name']} (MESO Admin)", now, request_id),
+            (now, cleaned_remarks, completion_photo_url, f"{admin['display_name']} (MESO Admin)", now, request_id),
         )
         assignments = fetch_assignments_for_requests(db, [request_id], include_phone=True)
         req = format_work_request_row(updated_row or row, assignments.get(request_id, []), public_view=False)
